@@ -1,26 +1,341 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-serif: var(--font-instrument-serif);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* Motion tokens. The two curves replace Tailwind's weaker defaults of the same
+   names; `static` keeps them in the output even when only this file uses them. */
+@theme static {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1); /* entering, exiting, press */
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1); /* moving on screen */
+}
+
+:root {
+  --dur-press: 160ms; /* press feedback */
+  --dur-pop: 150ms; /* small popovers */
+  --dur-enter: 200ms; /* tiles, cards, lines, pills */
+  --dur-surface: 240ms; /* panels, the viewer */
+  --dur-move: 280ms; /* image arrival, tiles gliding */
+}
+
+html {
+  color-scheme: dark;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: #0a0a0b;
+  color: #ededed;
+  font-family: var(--font-sans), system-ui, sans-serif;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* Canvas chrome: lineage edges are quiet, handles are anchors only. */
+.react-flow {
+  --xy-background-color: transparent;
+  --xy-edge-stroke: rgb(255 255 255 / 0.16);
+  --xy-edge-stroke-selected: rgb(255 255 255 / 0.5);
+  --xy-edge-stroke-width: 1.5;
+  --xy-selection-background-color: rgb(255 255 255 / 0.06);
+  --xy-selection-border: 1px solid rgb(255 255 255 / 0.35);
+}
+
+.react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.react-flow__pane.draggable {
+  cursor: grab;
+}
+
+.react-flow__pane.dragging {
+  cursor: grabbing;
+}
+
+.react-flow__node {
+  cursor: pointer;
+}
+
+.react-flow__node.dragging {
+  cursor: grabbing;
+}
+
+/* A pending line stays dashed and turns solid when its image lands. The dashes
+   do not march: that animation repaints every line on the main thread. */
+.react-flow__edge.animated path {
+  animation: none;
+}
+
+/* Shows through transparent stickers. */
+.checker {
+  background-color: #1b1b1e;
+  background-image: conic-gradient(#232327 25%, transparent 0 50%, #232327 0 75%, transparent 0);
+  background-size: 16px 16px;
+}
+
+/* Loading sweep. The highlight is its own layer moved with transform, so it
+   runs on the compositor instead of repainting each placeholder every frame. */
+.shimmer {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #18181b;
+}
+
+.shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  /* Upright gradient, slanted by the skew, so both edges are fully transparent
+     at any tile shape and the band never shows a seam. */
+  background: linear-gradient(90deg, transparent 10%, #27272a 50%, transparent 90%);
+  transform: translateX(-120%) skewX(-20deg);
+  animation: shimmer 1.6s linear infinite;
+}
+
+@keyframes shimmer {
+  to {
+    transform: translateX(120%) skewX(-20deg);
+  }
+}
+
+/* Press feedback. Unlayered, so it replaces Tailwind's `transition` on the same
+   element; the colours are restated for that reason. Opacity is left out on
+   purpose: buttons enable and disable on keyboard actions, and those stay instant. */
+.press {
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    color 150ms ease,
+    background-color 150ms ease;
+}
+
+/* A placeholder becoming its image, or its error. Only tiles that were loading
+   in this session carry the attribute, so a saved board does not fade on load. */
+.tile-card [data-arrived] {
+  transition: opacity var(--dur-move) var(--ease-out);
+}
+
+.tile-card [data-arrived="error"] {
+  transition-duration: var(--dur-enter);
+}
+
+/* Batch entrance. New placeholders, their plan card and their lines arrive as
+   one group: the card leads, tiles follow, lines only fade. The classes come
+   from actions.ts and exist only on tiles added in this session. The 20ms base
+   delay covers the one frame React Flow keeps a new node hidden. */
+.tile-enter .tile-body,
+.tile-enter-quiet .tile-body {
+  transition:
+    opacity var(--dur-enter) var(--ease-out) var(--enter-delay, 20ms),
+    transform var(--dur-enter) var(--ease-out) var(--enter-delay, 20ms);
+}
+
+.react-flow__edge.edge-enter.animated {
+  transition: opacity var(--dur-enter) var(--ease-out) 40ms;
+}
+
+/* The plan panel and the run pill each enter from the edge they live on, and
+   leave at once: both close on actions that must not wait. */
+.plan-panel {
+  transition:
+    opacity var(--dur-surface) var(--ease-out),
+    transform var(--dur-surface) var(--ease-out);
+}
+
+.run-row {
+  transition:
+    opacity var(--dur-enter) var(--ease-out),
+    transform var(--dur-enter) var(--ease-out);
+}
+
+/* The viewer fades in as one surface. Closing and arrow keys stay instant. */
+dialog.viewer[open] {
+  transition: opacity var(--dur-surface) var(--ease-out);
+}
+
+dialog.viewer::backdrop {
+  background: transparent;
+}
+
+.viewer-stage {
+  transition: transform var(--dur-surface) var(--ease-out);
+}
+
+/* A toast, so it takes the slower, softer toast timing. */
+.viewer-notice {
+  transition:
+    opacity 400ms ease,
+    transform 400ms ease;
+}
+
+/* Opens upward from the left edge of its trigger. */
+.popover {
+  transform-origin: bottom left;
+  transition:
+    opacity var(--dur-pop) var(--ease-out),
+    transform var(--dur-pop) var(--ease-out);
+}
+
+@starting-style {
+  .tile-card [data-arrived],
+  .tile-enter .tile-body,
+  .tile-enter-quiet .tile-body,
+  .react-flow__edge.edge-enter.animated,
+  .plan-panel,
+  .run-row,
+  dialog.viewer[open],
+  .viewer-notice,
+  .popover {
+    opacity: 0;
+  }
+}
+
+/* First-run greeting: the headline leads, the hint follows and travels less. */
+.empty-enter > * {
+  animation: empty-lead 600ms ease both;
+}
+
+.empty-enter > :nth-child(n + 2) {
+  animation-name: empty-support;
+  animation-delay: 120ms;
+}
+
+@keyframes empty-lead {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes empty-support {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Everything that moves is opt-in. Reduced motion keeps the fades above. */
+@media (prefers-reduced-motion: no-preference) {
+  .press:enabled:active {
+    transform: scale(0.97);
+  }
+
+  /* Shrinking gaps, so the group reads as a wave and is done within 300ms. */
+  .enter-1 {
+    --enter-delay: 40ms;
+  }
+
+  .enter-2 {
+    --enter-delay: 60ms;
+  }
+
+  .enter-3 {
+    --enter-delay: 78ms;
+  }
+
+  .enter-4 {
+    --enter-delay: 92ms;
+  }
+
+  .enter-5 {
+    --enter-delay: 100ms; /* the fifth tile and every later one */
+  }
+
+  @starting-style {
+    .tile-enter .tile-body {
+      transform: scale(0.98);
+    }
+
+    .react-flow__node-plan.tile-enter .tile-body {
+      transform: scale(0.96);
+    }
+
+    .plan-panel {
+      transform: translateX(12px);
+    }
+
+    .run-row {
+      transform: translateY(-8px);
+    }
+
+    .viewer-stage {
+      transform: scale(0.98);
+    }
+
+    /* A short drop: a full-height one would slide across the button above it. */
+    .viewer-notice {
+      transform: translateY(-8px);
+    }
+
+    .popover {
+      transform: scale(0.97);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shimmer::after {
+    animation: none;
+  }
+
+  .press:enabled:active {
+    opacity: 0.85;
+  }
+
+  .empty-enter > *,
+  .empty-enter > :nth-child(n + 2) {
+    animation-name: fade;
+    animation-delay: 0ms;
+  }
+}
+
+/* Low-zoom simplification: toggled by a single thresholded attribute without per-node hooks. */
+[data-zoom-lod="low"] .tile-prompt-overlay,
+[data-zoom-lod="low"] .plan-card-details {
+  display: none;
+}
+
+[data-zoom-lod="low"] .tile-card,
+[data-zoom-lod="low"] .plan-card {
+  box-shadow: none;
+  transition: none;
+}
+
+[data-zoom-lod="low"] .tile-card [data-arrived],
+[data-zoom-lod="low"] .tile-body,
+[data-zoom-lod="low"] .react-flow__edge.edge-enter {
+  transition: none;
+}
+
+[data-zoom-lod="low"] .tile-card .shimmer::after {
+  display: none;
+}
+
+[data-zoom-lod="low"] .tile-card .checker {
+  background-image: none;
+}
+
+/* The map sits above the FPS counter in the bottom-left corner. On windows
+   narrow enough for the composer to reach that corner, it steps aside. */
+.react-flow__minimap {
+  margin: 0 0 60px 20px;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 12px;
+}
+
+@media (max-width: 1239px) {
+  .react-flow__minimap {
+    display: none;
+  }
 }
