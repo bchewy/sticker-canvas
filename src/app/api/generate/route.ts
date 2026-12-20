@@ -1,5 +1,5 @@
 import { price } from "@/lib/pricing";
-import { hasAccess } from "@/lib/access";
+import { browserKeysOnly, hasAccess } from "@/lib/access";
 import { ASPECTS, MAX_REFS, QUALITIES, type GenerateRequest, type GenerateResponse, type Provider } from "@/lib/models";
 import { generateGemini } from "@/lib/providers/gemini";
 import { generateOpenAI } from "@/lib/providers/openai";
@@ -24,7 +24,7 @@ function parse(input: unknown): GenerateRequest | string {
   if (!input || typeof input !== "object") return "Invalid request.";
   const body = input as Record<string, unknown>;
 
-  if (typeof body.provider !== "string" || !(body.provider in PROVIDERS)) return "Unknown provider.";
+  if (typeof body.provider !== "string" || !Object.hasOwn(PROVIDERS, body.provider)) return "Unknown provider.";
   if (typeof body.model !== "string" || !body.model) return "Pick a model.";
   if (typeof body.prompt !== "string" || !body.prompt.trim()) return "Write a prompt first.";
 
@@ -48,6 +48,7 @@ function parse(input: unknown): GenerateRequest | string {
 }
 
 export async function POST(request: Request) {
+  if (browserKeysOnly()) return reply({ ok: false, error: "Server generation is disabled. Add your own key in the canvas." }, 403);
   if (!hasAccess(request)) return reply({ ok: false, error: "Wrong or missing password." }, 401);
 
   const parsed = parse(await request.json().catch(() => null));

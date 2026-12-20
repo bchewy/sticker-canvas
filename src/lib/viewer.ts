@@ -42,18 +42,3 @@ export function viewerNavigation(id: string, nodes: ImageNode[], edges: Edge[]) 
     ArrowDown: images.find((node) => children.has(node.id))?.id,
   };
 }
-
-/** Start the clipboard write in the click handler, even when encoding takes time. */
-export async function copyImage(image: HTMLImageElement) {
-  if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") throw new Error("Clipboard unavailable");
-  const png = new Promise<Blob>((resolve, reject) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = image.naturalWidth;
-    canvas.height = image.naturalHeight;
-    const context = canvas.getContext("2d");
-    if (!context) return reject(new Error("Cannot draw image"));
-    context.drawImage(image, 0, 0);
-    canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Cannot encode image")), "image/png");
-  });
-  await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
-}

@@ -2,9 +2,10 @@
 
 import type { Edge, Node, OnEdgesChange, OnNodesChange, Viewport } from "@xyflow/react";
 import { create } from "zustand";
-import { isAttachment, releaseBlob, type StoredMedia } from "./blobs";
-import { recordDelete, recordMove, replay, withoutEntrance, type History, type Positions } from "./history";
+import { isAttachment, releaseBlob, stageBlob, type StoredMedia } from "./blobs";
+import { recordDelete, recordMove, recordPaste, replay, withoutEntrance, type History, type Positions } from "./history";
 import { collectOrphans, loadBoard, NewerBoard, saveBoard, saveOnExit } from "./persistence";
+import type { PromptPart } from "./prompt";
 import { planSize } from "./image-utils";
 import { DEFAULT_MODEL_KEY, type Aspect, type Provider, type Quality } from "./models";
 
@@ -77,6 +78,7 @@ export type PlanInfo = {
 export type ImageNode = Node<ImageData, "image" | "plan">;
 
 export type BoardSettings = {
+  background: "ascii" | "still" | "dots";
   scroll: "auto" | "mouse" | "trackpad";
   showFps: boolean;
   showHints: boolean;
@@ -117,7 +119,7 @@ type State = {
   soleSelectedId: string | null;
   soleSelectedPlanId: string | null;
   hasPendingReview: boolean;
-  prompt: string;
+  prompt: PromptPart[];
   /** A problem to show in the composer, such as a failed fan-out. */
   notice?: string;
   settings: BoardSettings;
@@ -136,7 +138,7 @@ type State = {
   setNotice: (notice?: string) => void;
   settleEdges: (targetId: string) => void;
   select: (ids: string[]) => void;
-  setPrompt: (prompt: string) => void;
+  setPrompt: (prompt: PromptPart[]) => void;
   setSettings: (settings: Partial<BoardSettings>) => void;
 };
 
@@ -146,6 +148,7 @@ export const generationBlocked = (state: State) =>
 const SETTINGS_KEY = "sticker-canvas:settings";
 
 const DEFAULT_SETTINGS: BoardSettings = {
+  background: "ascii",
   scroll: "auto",
   showFps: true,
   showHints: true,
@@ -194,6 +197,16 @@ function referencesForSelection(state: State, nodes: ImageNode[]) {
   const live = new Set(nodes.filter((n) => n.data.status === "ready" && n.data.blobId).map((n) => n.id));
   const refIds = state.refIds.every((id) => live.has(id)) ? state.refIds : state.refIds.filter((id) => live.has(id));
   return { selectedIds, refIds, ...derived };
+}
+
+function insertNodes(state: State, added: ImageNode[], select: boolean, attached: ImageNode[] = []) {
+  // Composer attachments extend the current selection. A canvas drop or paste replaces it.
+  const replace = select && attached.length !== added.length;
+  const previous = replace ? state.nodes.map((n) => n.selected ? { ...n, selected: false } : n) : state.nodes;
+  const nodes = [...previous, ...(select ? added.map((n) => ({ ...n, selected: true })) : added)];
+  const selection = referencesForSelection(state, nodes);
+  if (state.refsLocked && attached.length) selection.refIds = [...selection.refIds, ...attached.map((n) => n.id)];
+  return { nodes, ...selection };
 }
 
 function selectionOrder(previous: string[], nodes: ImageNode[]): string[] {
@@ -298,7 +311,7 @@ export const useBoard = create<State>((setState, getState) => ({
   soleSelectedId: null,
   soleSelectedPlanId: null,
   hasPendingReview: false,
-  prompt: "",
+  prompt: [],
   settings: DEFAULT_SETTINGS,
 
   hydrate: async () => {
@@ -347,13 +360,7 @@ export const useBoard = create<State>((setState, getState) => ({
     }),
 
   addNodes: (added, edges = [], select = false) =>
-    setState((state) => {
-      const nodes = [
-        ...(select ? state.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)) : state.nodes),
-        ...added.map((n) => (select ? { ...n, selected: true } : n)),
-      ];
-      return { nodes, edges: [...state.edges, ...edges], ...referencesForSelection(state, nodes) };
-    }),
+    setState((state) => ({ ...insertNodes(state, added, select), edges: [...state.edges, ...edges] })),
 
   patchNode: (id, data) =>
     setState((state) => {
@@ -446,6 +453,15 @@ if (channel) {
   };
 }
 
+/** Clipboard snapshots own their bytes, so the whole paste can be one undoable edit. */
+export function addPaste(added: ImageNode[], images: Map<string, StoredMedia>, attach = false) {
+  for (const [id, media] of images) stageBlob(id, media.blob, media.thumb);
+  useBoard.setState((state) => {
+    const inserted = insertNodes(state, added, true, attach ? added : []);
+    return { ...inserted, history: recordPaste(state.history, inserted.nodes, added, images, attach), notice: undefined };
+  });
+}
+
 // A File can still be copying into IndexedDB when the browser tears down
 // its tab. Commit the batch before offering it as a ready reference.
 export function addUploads(nodes: ImageNode[]) {
@@ -461,14 +477,7 @@ function publishUploads(count: number) {
   useBoard.setState((state) => {
     const added = state.uploads.slice(0, count);
     const attached = added.filter((n) => n.data.blobId && isAttachment(n.data.blobId));
-    const append = attached.length === added.length;
-    const nodes = [
-      ...state.nodes.map((n) => !append && n.selected ? { ...n, selected: false } : n),
-      ...added.map((n) => ({ ...n, selected: true })),
-    ];
-    const selectedIds = selectionOrder(state.selectedIds, nodes);
-    const refIds = state.refsLocked ? [...state.refIds, ...attached.map((n) => n.id)] : selectedIds;
-    return { nodes, uploads: state.uploads.slice(count), selectedIds, refIds, ...derivedNodeState(nodes) };
+    return { ...insertNodes(state, added, true, attached), uploads: state.uploads.slice(count) };
   });
 }
 

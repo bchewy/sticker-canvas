@@ -1,17 +1,19 @@
 "use client";
 
+import { reusePrompt } from "@/lib/actions";
 import { NodeCost } from "./cost-label";
 import { useReactFlow } from "@xyflow/react";
 import { ArrowDownRight, Check, Copy, CornerDownLeft, Plus, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
 import { memo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useThumbUrl } from "@/lib/blobs";
+import { boardFrame } from "@/lib/board-frame";
+import { forgetCopiedImages } from "@/lib/clipboard";
 import { CONFIRM_ABOVE, retryTotal } from "@/lib/generation";
 import { prettyModelId } from "@/lib/models";
 import { cameraMs } from "@/lib/motion";
 import { approvePlan, discardPlan, reviewLimit } from "@/lib/plan-review";
 import { generationBlocked, useBoard, type ImageData, type PlanInfo } from "@/lib/store";
-import { composerHeight } from "@/lib/use-reveal";
 
 const label = "text-[10px] font-medium uppercase tracking-wider text-violet-300";
 const action = "press inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs text-zinc-400 hover:bg-white/10 hover:text-white";
@@ -22,6 +24,7 @@ function CopyPrompt({ prompt, number }: { prompt: string; number: number }) {
 
   async function copy() {
     try {
+      forgetCopiedImages();
       await navigator.clipboard.writeText(prompt);
       setStatus("Copied");
     } catch {
@@ -83,7 +86,7 @@ function PromptList({ id, prompts, names }: { id: string; prompts: string[]; nam
         nodes: [{ id: variantId }],
         maxZoom: 1,
         duration: cameraMs(250),
-        padding: { top: "96px", bottom: `${composerHeight()}px`, x: "40px" },
+        padding: boardFrame().padding,
       });
     });
   }
@@ -174,12 +177,12 @@ function Editor({ prompts, update, plan, limit }: { prompts: Draft; update: (dra
   );
 }
 
-function Direction({ plan }: { plan: PlanInfo }) {
+function Direction({ plan, refIds }: { plan: PlanInfo; refIds?: string[] }) {
   return (
     <div className="mb-4 border-b border-white/10 pb-4">
       <div className="-mr-2 flex items-center justify-between">
         <h3 className={label}>Direction</h3>
-        <button type="button" className={action} onClick={() => useBoard.getState().setPrompt(plan.brief)}>
+        <button type="button" className={action} onClick={() => reusePrompt(plan.brief, refIds)}>
           <CornerDownLeft size={13} /> Reuse direction
         </button>
       </div>
@@ -227,7 +230,7 @@ function PlanPanelBody({ id }: { id: string }) {
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3 pb-4">
-        <Direction plan={plan} />
+        <Direction plan={plan} refIds={data.request?.refIds} />
         {draft ? (
           <Editor prompts={draft} plan={plan} limit={reviewLimit(data.round)}
             update={(draft) => useBoard.getState().patchNode(id, { plan: { ...plan, draft } })} />
@@ -278,9 +281,9 @@ function PlanPanelView() {
       onKeyDown={(event) => event.stopPropagation()}
       onKeyUp={(event) => event.stopPropagation()}
       onPaste={(event) => event.stopPropagation()}
-      className="plan-panel fixed top-[136px] right-4 bottom-4 z-20 flex w-[min(376px,calc(100vw-32px))] flex-col overflow-hidden
+      className="plan-panel fixed top-20 right-4 bottom-4 z-20 flex w-[min(376px,calc(100vw-32px))] flex-col overflow-hidden
         rounded-2xl border border-white/10 bg-zinc-900 text-[13px] leading-5 wrap-anywhere shadow-2xl
-        min-[1424px]:w-[min(376px,calc(50vw-408px))] max-[1424px]:bottom-[min(220px,28dvh)]
+        max-[630px]:top-[110px] max-[1456px]:bottom-(--composer-height)
         [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-violet-300"
     >
       <PlanPanelBody key={planId} id={planId} />

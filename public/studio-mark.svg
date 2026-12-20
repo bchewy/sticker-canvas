@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="paper" x1="12" y1="6" x2="47" y2="58" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff"/>
+      <stop offset=".55" stop-color="#e9ebee"/>
+      <stop offset="1" stop-color="#a4aab3"/>
+    </linearGradient>
+    <linearGradient id="peel" x1="35" y1="37" x2="46" y2="48" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9097a2"/>
+      <stop offset=".72" stop-color="#f4f6fa"/>
+      <stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(1.5 0) rotate(-10 32 32)">
+    <path fill="url(#paper)" d="M7 14Q7 6 15 6H49Q57 6 57 14V25C57 31 52 32 44 32H40Q29 32 29 43V47C29 55 26 58 20 58H15Q7 58 7 50Z"/>
+    <path fill="url(#peel)" d="M32 57C34 54 34 50 34 44Q34 37 41 37C48 37 53 37 57 34C54 42 42 54 32 57Z"/>
+  </g>
+</svg>

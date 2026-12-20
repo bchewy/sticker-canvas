@@ -1,0 +1,356 @@
+.canvas-brand, .canvas-tools, .view-tools, .canvas-tool, .save-indicator, .hint-trigger {
+  display: flex;
+  align-items: center;
+}
+.canvas-brand, .canvas-tools, .hint-trigger {
+  position: absolute;
+  z-index: 10;
+  user-select: none;
+}
+.canvas-brand {
+  left: 22px;
+  top: 18px;
+  gap: 8px;
+  height: 42px;
+  pointer-events: none;
+}
+.canvas-brand h1 {
+  color: #f8f6f1;
+  font-size: 18px;
+  font-weight: 550;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.save-indicator {
+  gap: 6px;
+  margin-left: 5px;
+  color: #99999f;
+  font-size: 12px;
+}
+.canvas-brand [role="alert"] {
+  position: absolute;
+  top: 100%;
+  width: min(320px, 100vw - 32px);
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #232326;
+}
+.canvas-tools, .view-tools { gap: 2px; }
+.canvas-tools, #canvas-hints {
+  background: #1a1a1cea;
+  box-shadow: 0 4px 14px #0002, inset 0 1px #ffffff04;
+  border: 1px solid #ffffff19;
+  border-radius: 14px;
+  color: #ceced3;
+  font-size: 12.5px;
+}
+.canvas-tools {
+  right: 20px;
+  top: 18px;
+  padding: 4px;
+  backdrop-filter: blur(16px);
+}
+.canvas-tool {
+  height: 32px;
+  min-width: 32px;
+  padding: 0 8px;
+  gap: 7px;
+  border-radius: 10px;
+  justify-content: center;
+  cursor: pointer;
+}
+.canvas-tool:hover, .hint-trigger:hover { background-color: #ffffff10; color: white; }
+.canvas-tool[aria-pressed="true"] { background: #d7e4f31f; color: var(--accent-ink); }
+.canvas-tool:focus-visible, .hint-trigger:focus-visible, .sticker-stack:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+.tool-separator {
+  width: 1px;
+  height: 15px;
+  background: #ffffff1c;
+  margin-inline: 4px;
+}
+.hint-trigger {
+  bottom: 18px;
+  right: 18px;
+  padding: 7px 9px;
+  gap: 7px;
+  font-size: 12px;
+  color: #a2a2ab;
+  cursor: pointer;
+  border-radius: 10px;
+}
+#canvas-hints {
+  position: fixed;
+  inset: auto 20px 62px auto;
+  margin: 0;
+  padding: 16px;
+  transform-origin: bottom right;
+  box-shadow: 0 12px 44px #0007;
+  background: #1e1e21;
+  max-height: calc(100dvh - 90px);
+}
+#canvas-hints dl { display: grid; gap: 12px; }
+#canvas-hints dl > div { display: flex; justify-content: space-between; gap: 26px; }
+#canvas-hints dd { color: #adadb3; }
+.fps-meter canvas { opacity: 0.65; }
+
+.run-summary {
+  inset: 6px 454px auto 268px;
+  max-width: min(720px, 100vw - 722px);
+  max-height: calc(25dvh + 52px);
+  overscroll-behavior: contain;
+}
+@media (max-width: 1179px) {
+  .run-summary {
+    inset: 54px 0 auto;
+    max-width: min(630px, 100vw - 270px);
+  }
+}
+
+/* Empty canvas. Keep the invitation centred in the usable drawing area. */
+.canvas-empty {
+  position: absolute;
+  z-index: 3;
+  inset: 60px 12px var(--composer-height, 130px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+  user-select: none;
+  transition: opacity var(--dur-pop) ease, visibility var(--dur-pop);
+}
+/* Clear the welcome message from behind either open composer menu. */
+.canvas-empty:has(~ #composer .composer-panel) { opacity: 0; visibility: hidden; }
+.canvas-empty h2 {
+  color: #faf8f2;
+  font-size: clamp(23px, 3vw, 29px);
+  letter-spacing: -0.045em;
+  font-weight: 500;
+  line-height: 1.15;
+  margin: 22px 0 9px;
+}
+.canvas-empty p {
+  font-size: 14px;
+  color: #a6a5ab;
+  text-wrap: balance;
+}
+.sticker-stack {
+  position: relative;
+  width: 200px;
+  height: 115px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  pointer-events: auto;
+  border-radius: 16px;
+  -webkit-tap-highlight-color: transparent;
+}
+.sticker-stack > * { pointer-events: none; }
+.sticker-stack img {
+  position: absolute;
+  width: 45%;
+  height: auto;
+  border-radius: 10%;
+  outline: 1px solid #ffffff42;
+  outline-offset: -1px;
+  box-shadow: 0 2px 5px #0005, 0 9px 28px #0009;
+  transform: translateY(-6%);
+}
+.sticker-stack img:first-child { transform: translate(-59%, 5%) rotate(-13deg); }
+.sticker-stack img:nth-child(2) { transform: translate(59%, 5%) rotate(13deg); }
+.upload-arrow {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #edf0f5;
+  color: #131417;
+  opacity: 0;
+  box-shadow: 0 2px 12px #0005;
+  transition: opacity var(--dur-pop) ease;
+}
+.sticker-stack:is(:hover, :focus-visible) .upload-arrow { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .sticker-stack img { transition: transform 360ms var(--ease-out); }
+  .sticker-stack:is(:hover, :focus-visible) img:first-child { transform: translate(-71%, 3%) rotate(-16deg); }
+  .sticker-stack:is(:hover, :focus-visible) img:nth-child(2) { transform: translate(71%, 3%) rotate(16deg); }
+  .sticker-stack:is(:hover, :focus-visible) img:nth-child(3) { transform: translateY(-11%); }
+}
+.canvas-workspace[data-dropping]::after {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  z-index: 20;
+  border-radius: 18px;
+  border: 2px dashed var(--accent-ink);
+  background: #d7e4f30a;
+  pointer-events: none;
+}
+
+@media (max-width: 1000px) {
+  .fps-meter { bottom: auto; top: 73px; }
+  .hint-trigger { bottom: auto; top: 66px; }
+  #canvas-hints { top: 104px; bottom: auto; transform-origin: top right; max-height: calc(100dvh - 124px); }
+}
+
+@media (max-width: 800px) {
+  .view-tools .canvas-tool span, .save-indicator span { display: none; }
+  .run-summary { max-width: calc(100vw - 236px); }
+  .ascii-backdrop[data-empty="true"] + .react-flow {
+    background-image: radial-gradient(ellipse 310px 190px at 50% 45%, #0a0a0b 52%, rgb(10 10 11 / var(--ascii-dimming)));
+  }
+}
+
+/* Override React Flow's inline placement when a toolbar would cover a
+   branch. Use the empty top bar on desktop and the dock on small screens. */
+.react-flow .image-tools[data-docked] {
+  position: fixed !important;
+  inset: auto 0 var(--composer-height) !important;
+  transform: none !important;
+  margin-inline: auto;
+  width: fit-content;
+  max-width: calc(100vw - 20px);
+  overflow-x: auto;
+  border-radius: 12px;
+}
+@media (min-width: 980px) {
+  .canvas-workspace:not(:has(.run-summary)) .image-tools[data-docked] {
+    inset: 18px 454px auto 268px !important;
+  }
+}
+@media (max-width: 1219px) {
+  .image-tools[data-docked] button span { display: none; }
+  .image-tools[data-docked] button svg { width: 17px; height: 17px; }
+}
+
+@media (max-width: 630px) {
+  .run-summary {
+    inset-block-start: 96px;
+    max-width: 100%;
+    padding-inline: 10px;
+  }
+  .canvas-brand { top: 10px; left: 13px; gap: 6px; }
+  .canvas-brand img { width: 24px; }
+  .canvas-brand h1 { font-size: 16px; }
+  .canvas-tools { top: 10px; right: 10px; }
+  .view-tools {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: -1px;
+    padding: 3px;
+    border-radius: 14px;
+    border: 1px solid #ffffff19;
+    background: #1a1a1cf5;
+  }
+  .canvas-tools[data-empty="true"] .view-tools { display: none; }
+  .view-tools > :first-child, .fps-meter canvas, .hint-trigger span { display: none; }
+  .fps-meter { left: 12px; top: 72px; }
+  .hint-trigger { top: auto; bottom: var(--composer-height, 130px); right: 10px; }
+  #canvas-hints { top: auto; bottom: calc(var(--composer-height, 130px) + 36px); right: 12px; transform-origin: bottom right; }
+  .canvas-brand [role="alert"] { top: 94px; }
+  .canvas-empty { inset-block-start: 90px; }
+  .canvas-empty p { font-size: 13px; }
+  .ascii-backdrop[data-empty="true"] + .react-flow {
+    background-image: linear-gradient(to bottom, rgb(10 10 11 / var(--ascii-dimming)) 30%, #0a0a0b 44% 63%, rgb(10 10 11 / var(--ascii-dimming)) 74%);
+  }
+}
+
+@media (max-height: 540px) {
+  .canvas-empty { inset-block-start: 50px; }
+  .sticker-stack { width: 136px; height: 85px; }
+  .canvas-empty h2 { font-size: 23px; margin-block: 7px; }
+  .hint-trigger, .fps-meter { display: none; }
+  .run-summary { max-width: min(690px, 100vw); padding-bottom: 12px; max-height: 32dvh; }
+}
+@media (max-height: 385px) {
+  .sticker-stack { display: none; }
+}
+@media (max-width: 350px) {
+  .save-indicator { display: none; }
+}
+
+.reference-frames {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+.reference-frames > div {
+  position: absolute;
+  border-radius: 34px;
+  background: linear-gradient(145deg, #d5deec0f, #cedaf206);
+  outline: 1px solid #c1ceeb29;
+}
+[data-zoom-lod="medium"] .reference-frames > div { outline-width: 2px; }
+[data-zoom-lod="low"] .reference-frames > div { outline-width: 3px; }
+
+.reference-marker {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  outline: solid #f4f6fa;
+  border-radius: 16px;
+}
+.reference-marker > span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: #101114;
+  background: #f4f6fa;
+  font-size: 12px;
+  font-weight: 650;
+  transform-origin: top left;
+  box-shadow: 0 1px 4px #0007;
+}
+
+/* Keep pulses behind the artwork and above the grid. The permanent stroke
+   and arrow also show the direction with motion off. */
+.lineage-flow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+}
+.lineage-track {
+  color: #acb6c6;
+  pointer-events: none;
+  transition: color 160ms ease;
+}
+.lineage-track .react-flow__edge-path, .lineage-arrow {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.45;
+  stroke-opacity: .54;
+  vector-effect: non-scaling-stroke;
+}
+.lineage-track .lineage-arrow {
+  stroke-dasharray: none;
+  stroke-width: 1.8;
+  stroke-opacity: .9;
+  vector-effect: none;
+}
+/* Scale around the tip, so the arrow never drifts off the path. Change
+   only at zoom thresholds to avoid restyling the board on every frame. */
+[data-zoom-lod="low"] .lineage-arrow { transform: scale(2.25); stroke-width: 2.1; }
+[data-zoom-lod="medium"] .lineage-arrow { transform: scale(1.5); }
+[data-zoom-lod="high"] .lineage-arrow { transform: scale(.55); }
+[data-zoom-lod="low"] .lineage-track .react-flow__edge-path { stroke-width: 3.2; }
+[data-zoom-lod="medium"] .lineage-track .react-flow__edge-path { stroke-width: 2; }
+[data-zoom-lod="high"] .lineage-track .react-flow__edge-path { stroke-width: .85; }
+.lineage-track[data-emphasis="active"] { color: #eff5ff; }
+.lineage-track[data-emphasis="active"] .react-flow__edge-path { stroke-width: 1.8; stroke-opacity: .69; }
+/* Fade the strokes directly. Group opacity can put every overlapping SVG
+   branch and the images above it in separate compositor layers. */
+.lineage-track[data-emphasis="quiet"] { color: rgb(172 182 198 / 28%); }

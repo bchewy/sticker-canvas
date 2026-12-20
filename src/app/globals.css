@@ -2,7 +2,6 @@
 
 @theme inline {
   --font-sans: var(--font-geist-sans);
-  --font-serif: var(--font-instrument-serif);
 }
 
 /* Motion tokens. The two curves replace Tailwind's weaker defaults of the same
@@ -13,6 +12,7 @@
 }
 
 :root {
+  --accent-ink: #e4e9f0;
   --dur-press: 160ms; /* press feedback */
   --dur-pop: 150ms; /* small popovers */
   --dur-enter: 200ms; /* tiles, cards, lines, pills */
@@ -30,6 +30,35 @@ body {
   font-family: var(--font-sans), system-ui, sans-serif;
   overflow: hidden;
   overscroll-behavior: none;
+}
+
+.ascii-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* The fade sits between the animated letters and the grid. A static gradient
+   avoids masking a new full-screen bitmap on each frame. */
+@property --ascii-dimming {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 52%;
+}
+
+.ascii-backdrop + .react-flow {
+  --ascii-dimming: 52%;
+  transition: --ascii-dimming 450ms ease;
+  background-image: linear-gradient(90deg,
+    rgb(10 10 11 / var(--ascii-dimming)), rgb(10 10 11 / 79%) 25%, rgb(10 10 11 / 84%) 50%,
+    rgb(10 10 11 / 79%) 75%, rgb(10 10 11 / var(--ascii-dimming)));
+}
+
+.ascii-backdrop[data-empty="true"] + .react-flow {
+  --ascii-dimming: 16%;
+  background-image: radial-gradient(ellipse max(345px, 32vw) 44% at 50% 45%, #0a0a0b 45%, rgb(10 10 11 / var(--ascii-dimming)));
 }
 
 /* Canvas chrome: lineage edges are quiet, handles are anchors only. */
@@ -299,14 +328,33 @@ dialog.viewer::backdrop {
   }
 }
 
-/* Low-zoom simplification: toggled by a single thresholded attribute without per-node hooks. */
-[data-zoom-lod="low"] .tile-prompt-overlay,
+/* At overview scale, rasterize the grid at a quarter of its layout size.
+   The inverse scales cancel around React Flow's (0, 0) origins. This lets
+   the compositor reuse a small surface as the camera moves, instead of
+   decoding hundreds of thumbnails at once at each new sampling level. */
+[data-overview] .react-flow__nodes {
+  will-change: transform;
+  scale: 4;
+}
+
+[data-overview] .react-flow__nodes > .react-flow__node {
+  scale: 0.25;
+}
+
+/* Keep the text measured so zooming back in doesn't reflow every caption. */
+[data-zoom-lod="low"] .tile-prompt-overlay {
+  visibility: hidden;
+}
+
 [data-zoom-lod="low"] .plan-card-details {
   display: none;
 }
 
 [data-zoom-lod="low"] .tile-card,
 [data-zoom-lod="low"] .plan-card {
+  /* At this scale the gap is under a pixel, but offset outlines make
+     Chromium repaint hundreds of separate borders during camera moves. */
+  outline-offset: 0;
   box-shadow: none;
   transition: none;
 }
@@ -325,8 +373,7 @@ dialog.viewer::backdrop {
   background-image: none;
 }
 
-/* The map sits above the FPS counter in the bottom-left corner. On windows
-   narrow enough for the composer to reach that corner, it steps aside. */
+/* The map sits above the FPS counter in the bottom-left corner. */
 .react-flow__minimap {
   margin: 0 0 60px 20px;
   overflow: hidden;
@@ -334,8 +381,9 @@ dialog.viewer::backdrop {
   border-radius: 12px;
 }
 
-@media (max-width: 1239px) {
-  .react-flow__minimap {
-    display: none;
-  }
+/* Keep the outline in screen pixels. Passing a scaled width to MiniMap
+   changes an inherited style on every node each time the map zooms. */
+.react-flow .react-flow__minimap-mask {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.825px;
 }

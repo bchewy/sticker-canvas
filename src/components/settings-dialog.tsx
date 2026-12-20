@@ -1,6 +1,7 @@
 import { useReactFlow } from "@xyflow/react";
-import { X } from "lucide-react";
+import { ArrowUpRight, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { editKey, KEY_PROVIDERS, useKeys } from "@/lib/api-keys";
 import { exportLedger, useLedger } from "@/lib/ledger";
 import { isGoogle, PROVIDERS, PROVIDER_LABEL, SETUP_HINT, type ProviderStatus } from "@/lib/models";
 import { useBoard, type BoardSettings } from "@/lib/store";
@@ -15,14 +16,15 @@ function Switch({ label, checked, onChange }: { label: string; checked: boolean;
       aria-label={label}
       aria-checked={checked}
       onClick={onChange}
-      className="press flex h-5 w-9 shrink-0 items-center rounded-full bg-zinc-600 p-0.5 aria-checked:justify-end aria-checked:bg-violet-300"
+      className="press flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full bg-zinc-600 p-0.5 aria-checked:bg-(--accent-ink)"
     >
-      <span className={`size-4 rounded-full ${checked ? "bg-violet-950" : "bg-zinc-200"}`} />
+      <span className={`size-4 rounded-full motion-safe:transition-transform motion-safe:duration-150 ${checked ? "translate-x-4 bg-zinc-900" : "bg-zinc-200"}`} />
     </button>
   );
 }
 
 function Spend() {
+  const browserKeys = useKeys((s) => s.browserKeys);
   const entries = useLedger((ledger) => ledger.entries);
   const error = useLedger((ledger) => ledger.error);
   const today = new Date();
@@ -52,7 +54,7 @@ function Spend() {
       </dl>
       <p className="border-t border-white/5 pt-2 text-[11px] text-zinc-400">All time by provider</p>
       <dl className="grid grid-cols-2 gap-x-5 gap-y-1">
-        {PROVIDERS.map((provider) => (
+        {(browserKeys && !entries.some((entry) => entry.provider === "vertex") ? KEY_PROVIDERS : PROVIDERS).map((provider) => (
           <div className="flex flex-wrap justify-between gap-x-1" key={provider}>
             <dt className="text-zinc-400">{PROVIDER_LABEL[provider]}</dt>
             <dd><CostLabel compact entries={entries.filter((entry) => entry.provider === provider)} /></dd>
@@ -72,6 +74,7 @@ function Spend() {
 type Props = { configured: ProviderStatus; available: ProviderStatus; onClose: () => void };
 
 export function SettingsDialog({ configured, available, onClose }: Props) {
+  const browserKeys = useKeys((s) => s.browserKeys);
   const dialog = useRef<HTMLDialogElement>(null);
   const settings = useBoard((state) => state.settings);
   const setSettings = useBoard((state) => state.setSettings);
@@ -97,7 +100,7 @@ export function SettingsDialog({ configured, available, onClose }: Props) {
       onKeyUpCapture={(event) => event.stopPropagation()}
       onPaste={(event) => event.stopPropagation()}
       className={`popover m-auto w-96 max-w-[calc(100vw-32px)] rounded-2xl border border-white/10 bg-zinc-900 px-5 text-[13px] text-zinc-200 shadow-2xl backdrop:bg-black/60
-        [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:outline-violet-300
+        [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:outline-(--accent-ink)
         ${planOpen ? "min-[840px]:max-[1200px]:right-[376px]" : ""}`}
       style={{ transformOrigin: "center" }}
     >
@@ -110,24 +113,31 @@ export function SettingsDialog({ configured, available, onClose }: Props) {
       </header>
 
       <section className="space-y-3 py-4">
-        <h3 className="text-xs font-medium text-zinc-400">Providers</h3>
-        {PROVIDERS.map((provider) => {
+        <h3 className="text-xs font-medium text-zinc-400">{browserKeys ? "API keys · This tab" : "Providers"}</h3>
+        {(browserKeys ? KEY_PROVIDERS : PROVIDERS).map((provider) => {
           const label = PROVIDER_LABEL[provider];
           const enabled = available[provider];
           return (
             <div key={provider} className="flex items-center gap-2.5">
               <span aria-hidden><LabIcon lab={isGoogle(provider) ? "google" : provider} /></span>
               <span className="mr-auto">{label}</span>
+              {browserKeys && (
+                <button type="button" aria-label={`${configured[provider] ? "Manage" : "Add"} ${label} key`}
+                  aria-haspopup="dialog" className="press rounded-lg bg-white/8 px-2.5 py-1.5 text-xs hover:bg-white/15"
+                  onClick={() => editKey(provider)}>
+                  {configured[provider] ? "Manage" : "Add key"}
+                </button>
+              )}
               {configured[provider] ? (
                 <>
-                  <span className="text-xs text-zinc-400">{enabled ? "Ready" : "Switched off"}</span>
+                  {!browserKeys && <span className="text-xs text-zinc-400">{enabled ? "Ready" : "Switched off"}</span>}
                   <Switch label={label} checked={enabled} onChange={() => setSettings({
                     providersOff: enabled
                       ? [...settings.providersOff, provider]
                       : settings.providersOff.filter((p) => p !== provider),
                   })} />
                 </>
-              ) : (
+              ) : !browserKeys && (
                 <div className="text-right text-xs text-zinc-400">
                   Not set up
                   <div className="text-[11px] text-amber-300/80">{SETUP_HINT[provider]}</div>
@@ -141,6 +151,18 @@ export function SettingsDialog({ configured, available, onClose }: Props) {
       <Spend />
 
       <section className="space-y-4 border-y border-white/10 py-4">
+        <label className="flex items-center justify-between gap-2">
+          Canvas background
+          <select
+            value={settings.background}
+            onChange={(event) => setSettings({ background: event.target.value as BoardSettings["background"] })}
+            className="min-w-0 rounded-lg border border-white/10 bg-zinc-800 px-2 py-1.5 text-xs"
+          >
+            <option value="ascii">Animated ASCII</option>
+            <option value="still">Still ASCII</option>
+            <option value="dots">Dots only</option>
+          </select>
+        </label>
         <label className="flex items-center justify-between">
           Scrolling
           <select
@@ -188,6 +210,13 @@ export function SettingsDialog({ configured, available, onClose }: Props) {
           {confirming ? "Confirm clear" : "Clear board"}
         </button>
       </section>
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 py-3.5 text-xs text-zinc-400">
+        <a href="https://github.com/bchewy/sticker-canvas" target="_blank" rel="noreferrer"
+          className="flex items-center gap-1 hover:text-white">
+          View source on GitHub <ArrowUpRight size={14} />
+        </a>
+        <a href="/licenses.txt" target="_blank" rel="noreferrer" className="hover:text-white">Licenses</a>
+      </footer>
     </dialog>
   );
 }

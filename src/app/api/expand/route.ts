@@ -1,4 +1,4 @@
-import { hasAccess } from "@/lib/access";
+import { browserKeysOnly, hasAccess } from "@/lib/access";
 import { expandPrompts, type ExpandRequest } from "@/lib/expand";
 import { MAX_FAN_DEPTH, MAX_FAN_OUT, MAX_REFS } from "@/lib/models";
 import { ProviderError } from "@/lib/providers/shared";
@@ -68,6 +68,7 @@ function parse(input: unknown): ExpandRequest | string {
 }
 
 export async function POST(request: Request) {
+  if (browserKeysOnly()) return reply({ ok: false, error: "Server generation is disabled. Add your own key in the canvas." }, 403);
   if (!hasAccess(request)) return reply({ ok: false, error: "Wrong or missing password." }, 401);
 
   const parsed = parse(await request.json().catch(() => null));

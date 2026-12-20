@@ -1,5 +1,5 @@
 import { routerUsage } from "../pricing";
-import type { ModelInfo } from "@/lib/models";
+import type { GenerateRequest, ModelInfo } from "@/lib/models";
 import { ProviderError, sniffMime, type ProviderFn } from "./shared";
 
 const BASE = "https://openrouter.ai/api/v1";
@@ -7,13 +7,17 @@ const BASE = "https://openrouter.ai/api/v1";
 export const openrouterConfigured = () => Boolean(process.env.OPENROUTER_API_KEY);
 
 export const generateOpenRouter: ProviderFn = async (req, signal) => {
-  if (!openrouterConfigured()) throw new ProviderError("OPENROUTER_API_KEY is not set.");
+  const key = process.env.OPENROUTER_API_KEY;
+  if (!key) throw new ProviderError("OPENROUTER_API_KEY is not set.");
+  return routerImage(req, signal, key);
+};
 
+export async function routerImage(req: GenerateRequest, signal: AbortSignal, key: string) {
   const response = await fetch(`${BASE}/images`, {
-    method: "POST",
+    method: "POST", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
     signal,
     headers: {
-      Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
+      Authorization: `Bearer ${key}`,
       "Content-Type": "application/json",
       "X-Title": "Sticker Canvas",
     },
@@ -42,18 +46,19 @@ export const generateOpenRouter: ProviderFn = async (req, signal) => {
   const b64: string | undefined = body?.data?.[0]?.b64_json;
   if (!b64) throw new ProviderError("OpenRouter returned no image.");
   const id = response.headers.get("X-Generation-Id");
-  const usage = body.usage?.cost == null && id ? await generationUsage(id, signal) : routerUsage(body.usage);
+  const usage = body.usage?.cost == null && id ? await generationUsage(id, signal, key) : routerUsage(body.usage);
   return { mime: sniffMime(b64, body.data[0].media_type), b64, usage };
-};
+}
 
 // The generation record can lag behind the image. A missing record must
 // never turn a successful image into a retry.
-async function generationUsage(id: string, signal: AbortSignal) {
+async function generationUsage(id: string, signal: AbortSignal, key: string) {
   try {
     await new Promise((resolve) => setTimeout(resolve, 500));
     const response = await fetch(`${BASE}/generation?id=${encodeURIComponent(id)}`, {
+      credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
       signal: AbortSignal.any([signal, AbortSignal.timeout(3000)]),
-      headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}` },
+      headers: { Authorization: `Bearer ${key}` },
     });
     if (!response.ok) return null;
     const { data } = await response.json();
@@ -72,7 +77,7 @@ type OpenRouterModel = {
 
 /** Live list of image-output models. The endpoint is public, so no key is needed. */
 export async function listOpenRouterModels(): Promise<ModelInfo[]> {
-  const response = await fetch(`${BASE}/models?output_modalities=image`);
+  const response = await fetch(`${BASE}/models?output_modalities=image`, { signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error(`OpenRouter model list failed (${response.status}).`);
   const { data } = (await response.json()) as { data: OpenRouterModel[] };
 

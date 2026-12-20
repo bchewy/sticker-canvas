@@ -8,18 +8,17 @@ import type { ImageNode } from "./store";
 type Board = { nodes: ImageNode[]; edges: Edge[]; uploads: ImageNode[]; refsLocked: boolean; refIds: string[] };
 export type Positions = Map<string, ReturnType<typeof placement>>;
 type Move = { kind: "move" | "tidy"; before: Positions; after: Positions };
-type Deleted = {
-  kind: "delete";
+type ImageEdit = ({ kind: "delete" } | { kind: "paste"; attach: boolean }) & {
   nodes: [number, ImageNode][];
   edges: [number, Edge][];
   images: Map<string, StoredMedia>;
   references: [number, string][];
 };
-type Step = (Move | Deleted) & { existing: Map<string, ReturnType<typeof boxOf>> };
+type Step = (Move | ImageEdit) & { existing: Map<string, ReturnType<typeof boxOf>> };
 export type History = { past: Step[]; future: Step[] };
 const HISTORY_LIMIT = 50;
 
-function record(history: History, nodes: ImageNode[], edit: Move | Deleted): History {
+function record(history: History, nodes: ImageNode[], edit: Move | ImageEdit): History {
   const step = { ...edit, existing: new Map(nodes.map((n) => [n.id, boxOf(n)])) };
   return { past: [...history.past, step].slice(-HISTORY_LIMIT), future: [] };
 }
@@ -45,9 +44,16 @@ export function withoutEntrance(edge: Edge): Edge {
   return copy;
 }
 
+export function recordPaste(history: History, nodes: ImageNode[], added: ImageNode[], images: Map<string, StoredMedia>, attach: boolean) {
+  const start = nodes.length - added.length;
+  return record(history, nodes, {
+    kind: "paste", attach, nodes: added.map((node, i) => [start + i, node]), edges: [], images, references: [],
+  });
+}
+
 export function recordDelete(history: History, board: Board, gone: Set<string>, images: Map<string, StoredMedia>) {
-  const nodes: Deleted["nodes"] = [];
-  const edges: Deleted["edges"] = [];
+  const nodes: ImageEdit["nodes"] = [];
+  const edges: ImageEdit["edges"] = [];
   const restore = new Set<string>();
   board.nodes.forEach(({ id, type, data, position }, index) => {
     // Review slots have no active job. They belong to a saved, editable plan.
@@ -59,7 +65,7 @@ export function recordDelete(history: History, board: Board, gone: Set<string>, 
   board.edges.forEach((edge, index) => {
     if (restore.has(edge.source) || restore.has(edge.target)) edges.push([index, withoutEntrance(edge)]);
   });
-  const references: Deleted["references"] = [];
+  const references: ImageEdit["references"] = [];
   if (board.refsLocked) board.refIds.forEach((id, index) => {
     if (restore.has(id)) references.push([index, id]);
   });
@@ -111,31 +117,38 @@ export function replay(board: Board & { history: History }, redo: boolean) {
   const history = redo
     ? { past: [...past, step], future: future.slice(0, -1) }
     : { past: past.slice(0, -1), future: [...future, step] };
-  if (step.kind !== "delete") {
+  if ("before" in step) {
     return { history, nodes: place(board.nodes, board.uploads, redo ? step.after : step.before, step.existing) };
   }
 
-  if (redo) {
+  // Undoing a paste removes a batch. Redoing it restores that same batch.
+  const removing = step.kind === "delete" ? redo : !redo;
+  if (removing) {
     const targets = new Map(step.nodes.map(([, n]) => [n.id, n.data]));
     const incident = (e: Edge) => targets.has(e.source) || targets.has(e.target);
     // Replaying placement flags can recreate identical data. A retry or
     // new branch, however, can change a restored node without an undo step.
     if (board.nodes.some((n) => targets.has(n.id) && !shallow(targets.get(n.id), n.data)) ||
         board.edges.some((e) => incident(e) && !step.edges.some(([, old]) => old.id === e.id))) {
-      return { history: { past, future: [] }, nodes: board.nodes, notice: "Can’t redo delete. These images have changed." };
+      const operation = redo ? "redo delete" : "undo paste";
+      return {
+        history: { past: redo ? past : past.slice(0, -1), future: [] }, nodes: board.nodes,
+        notice: `Can’t ${operation}. These images have changed.`,
+      };
     }
     for (const id of step.images.keys()) releaseBlob(id);
     return { history, nodes: board.nodes.filter((n) => !targets.has(n.id)), edges: board.edges.filter((e) => !incident(e)) };
   }
 
   // Insertion order determines branch traversal, reference order and plan rows.
-  const nodes = board.nodes.slice();
+  const replace = step.kind === "paste" && !step.attach;
+  const nodes = board.nodes.map((node) => replace && node.selected ? { ...node, selected: false } : node);
   const edges = board.edges.slice();
   const positions: Positions = new Map();
   for (const [index, node] of step.nodes) {
     // A plan may already have been approved after a single review slot was deleted.
     if (node.data.stage === "review" && !nodes.some((n) => n.id === node.data.runParent && n.data.plan?.review === "pending")) continue;
-    nodes.splice(index, 0, node);
+    nodes.splice(index, 0, step.kind === "paste" ? { ...node, selected: true } : node);
     positions.set(node.id, placement(node));
   }
   const live = new Map(nodes.map((n) => [n.id, n]));
@@ -145,9 +158,11 @@ export function replay(board: Board & { history: History }, redo: boolean) {
       edges.splice(index, 0, { ...edge, selected: false, animated: edge.animated && target.data.status === "loading" });
     }
   }
-  for (const [id, media] of step.images) stageBlob(id, media.blob, media.thumb);
+  for (const [id, media] of step.images) stageBlob(id, media.blob, media.thumb, "history");
   const refIds = board.refIds.slice();
-  if (board.refsLocked) {
+  if (board.refsLocked && step.kind === "paste" && step.attach) {
+    refIds.push(...step.nodes.map(([, node]) => node.id));
+  } else if (board.refsLocked) {
     for (const [index, id] of step.references) {
       if (refIds.length >= MAX_REFS) break;
       if (!refIds.includes(id)) refIds.splice(index, 0, id);

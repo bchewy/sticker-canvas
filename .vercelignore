@@ -1,0 +1,10 @@
+.env*
+.audit
+.wrangler
+deploy
+docs
+*.tsbuildinfo
+next-env.d.ts
+tests
+AGENTS.md
+README.md

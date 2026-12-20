@@ -6,9 +6,9 @@ import { X } from "lucide-react";
 import { memo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { retryNode, stopRun } from "@/lib/actions";
+import { boardFrame } from "@/lib/board-frame";
 import { CONFIRM_ABOVE, retryTotal } from "@/lib/generation";
 import { cameraMs } from "@/lib/motion";
-import { composerHeight } from "@/lib/use-reveal";
 import { generationBlocked, useBoard, type Run } from "@/lib/store";
 
 const button = "press nodrag shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-xs text-white hover:bg-white/20";
@@ -105,7 +105,7 @@ function RunRow({ run, multi }: { run: Run; multi: boolean }) {
           <button className={button} onClick={() => {
             const members = useBoard.getState().nodes.filter((n) => n.data.runId === run.id);
             void fitView({
-              nodes: members, maxZoom: 1, duration: cameraMs(300), padding: { top: "100px", bottom: `${composerHeight()}px`, x: "60px" },
+              nodes: members, maxZoom: 1, duration: cameraMs(300), padding: boardFrame().padding,
             });
           }}>Show results</button>
         )}
@@ -138,9 +138,7 @@ function RunSummaryContent({ restored }: { restored: Set<string> }) {
     // The padding gives each pill's entrance and shadow room inside the scroll box.
     // The offsets take it back out, so pills sit where they did, and the box itself
     // lets pointer events through to the canvas.
-    <div className="pointer-events-none absolute inset-x-0 top-1 z-10 mx-auto flex
-      min-[900px]:max-[1360px]:inset-x-[9rem_28rem] min-[900px]:max-[1360px]:max-w-[calc(100vw-37rem)]
-      max-h-[calc(25vh+3.25rem)] w-fit max-w-[calc(48vw+3rem)] flex-col gap-2 overflow-auto px-6 pt-3 pb-10 text-xs text-zinc-200">
+    <div className="run-summary pointer-events-none absolute z-10 mx-auto flex w-fit flex-col gap-2 overflow-auto px-6 pt-3 pb-10 text-xs text-zinc-200">
       {waitingIds.map((id) => (
         <WaitingRow key={id} id={id} multi={waitingIds.length > 1} enter={!restored.has(id)} />
       ))}

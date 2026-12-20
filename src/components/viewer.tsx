@@ -1,13 +1,15 @@
 "use client";
 
+import { TransparentButton } from "./transparent-button";
 import { NodeCost } from "./cost-label";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Copy, Download, ImagePlus, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { downloadNode } from "@/lib/actions";
 import { useBlobUrl } from "@/lib/blobs";
+import { copyingText, copyImages } from "@/lib/clipboard";
 import { MAX_REFS } from "@/lib/models";
 import { useBoard } from "@/lib/store";
-import { closeViewer, copyImage, isViewable, openViewer, useViewer, viewerNavigation } from "@/lib/viewer";
+import { closeViewer, isViewable, openViewer, useViewer, viewerNavigation } from "@/lib/viewer";
 
 const control = "press inline-flex h-9 min-w-9 items-center justify-center gap-2 disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 const button = `${control} rounded-lg px-2 text-zinc-300 enabled:hover:bg-white/10 enabled:hover:text-white`;
@@ -47,7 +49,6 @@ function ViewerDialog({ id }: { id: string }) {
   const nav = useMemo(() => viewerNavigation(id, nodes, edges), [id, nodes, edges]);
   const url = useBlobUrl(node?.data.blobId);
   const dialog = useRef<HTMLDialogElement>(null);
-  const image = useRef<HTMLImageElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
   const actualSize = useViewer((state) => state.actualSize);
@@ -125,6 +126,16 @@ function ViewerDialog({ id }: { id: string }) {
     frame.scrollTop = (frame.scrollHeight - frame.clientHeight) / 2;
   }, [actualSize]);
 
+  async function copy(transfer?: DataTransfer | null) {
+    if (!isViewable(node)) return;
+    try {
+      const text = await copyImages([node], transfer);
+      if (text) setNotice({ id, text });
+    } catch {
+      setNotice({ id, text: "Couldn’t copy image. Try downloading it." });
+    }
+  }
+
   const zoom = (actualSize: boolean) => useViewer.setState({ actualSize });
   const request = node?.data.request;
   const toggleLabel = actualSize ? "Fit to window" : "View at 100%";
@@ -136,6 +147,11 @@ function ViewerDialog({ id }: { id: string }) {
       aria-label="Image viewer"
       aria-modal="true"
       onCancel={closeViewer}
+      onCopy={(event) => {
+        if (event.defaultPrevented || copyingText()) return;
+        event.preventDefault();
+        void copy(event.clipboardData);
+      }}
       onClick={(event) => {
         if (event.target === event.currentTarget || event.target === viewport.current) closeViewer();
       }}
@@ -190,17 +206,10 @@ function ViewerDialog({ id }: { id: string }) {
             type="button"
             className={button}
             aria-label="Copy image"
-            title="Copy image"
+            title="Copy image (⌘C / Ctrl+C)"
+            aria-keyshortcuts="Meta+C Control+C"
             disabled={!size}
-            onClick={async () => {
-              if (!image.current) return;
-              try {
-                await copyImage(image.current);
-                setNotice({ id, text: "Image copied" });
-              } catch {
-                setNotice({ id, text: "Couldn’t copy image. Try downloading it." });
-              }
-            }}
+            onClick={() => void copy()}
           >
             <Copy size={16} /><span className="hidden lg:inline">Copy image</span>
           </button>
@@ -214,6 +223,7 @@ function ViewerDialog({ id }: { id: string }) {
           >
             <Download size={16} /><span className="hidden lg:inline">Download</span>
           </button>
+          <TransparentButton id={id} className={button} viewer disabled={!size} />
           <button
             type="button"
             aria-label="Use as reference"
@@ -269,7 +279,6 @@ function ViewerDialog({ id }: { id: string }) {
             {/* eslint-disable-next-line @next/next/no-img-element -- Display the unmodified local blob. */}
             <img
               key={url}
-              ref={image}
               src={url}
               alt={request?.prompt || "Uploaded image"}
               draggable={false}
@@ -287,6 +296,12 @@ function ViewerDialog({ id }: { id: string }) {
             {node?.data.name && <p className="mb-1 text-sm font-medium text-white">{node.data.name}</p>}
             <p className="max-h-[15dvh] overflow-auto overscroll-contain text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere text-zinc-200 focus-visible:outline-2 focus-visible:outline-white">
               {request.prompt}
+              {node?.data.note && (
+                <span className="mt-3 block text-xs text-zinc-400">
+                  <span className="mb-1 block font-medium text-zinc-300">Model note</span>
+                  {node.data.note}
+                </span>
+              )}
             </p>
             <span className="mt-1 inline-block text-zinc-400">{request.modelLabel} · <NodeCost id={id} /></span>
           </>

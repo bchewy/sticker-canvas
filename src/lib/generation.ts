@@ -2,7 +2,7 @@
 
 import { getBlob, onBlobRelease } from "./blobs";
 import { isPassthroughCandidate, toReference } from "./image-utils";
-import { fanOutTotal, MAX_FAN_DEPTH, MAX_FAN_OUT, MAX_FAN_TOTAL, MAX_REFS, type ModelInfo } from "./models";
+import { fanOutTotal, MAX_FAN_DEPTH, MAX_FAN_OUT, MAX_FAN_TOTAL, MAX_REFS, OPENAI_MODELS, type ModelInfo } from "./models";
 import { useBoard, type BoardSettings, type NodeRequest, type Round } from "./store";
 
 export const CONFIRM_ABOVE = 20;
@@ -18,7 +18,8 @@ export function generationSettings(
   const total = fanOutTotal(count, rounds);
   const calls = fanOut ? total / count : 0;
   const refIds = model?.refs ? selected : [];
-  const error = refIds.length > MAX_REFS ? `Use at most ${MAX_REFS} reference images.`
+  const error = model && !model.refs && selected.length ? "This model only accepts text. Choose a different model or clear the images."
+    : refIds.length > MAX_REFS ? `Use at most ${MAX_REFS} reference images.`
     : total > MAX_FAN_TOTAL ? `The limit is ${MAX_FAN_TOTAL} images. Reduce variants or rounds.` : undefined;
   return { model, writer: fanOut ? writer : null, fanOut, count, rounds, total, calls, minCount, maxCount, refIds, error,
     reviewPrompts: fanOut && settings.reviewPrompts, directions: directions.slice(0, rounds - 1).map((text) => text.trim()),
@@ -26,6 +27,15 @@ export function generationSettings(
 }
 
 export type Generation = ReturnType<typeof generationSettings>;
+
+export function transparentRequest(sourceId: string): NodeRequest {
+  const model = OPENAI_MODELS.find((m) => m.key === "openai:gpt-image-2.6-flare")!;
+  return {
+    modelKey: model.key, modelLabel: model.label,
+    prompt: "Reproduce this image's main subject exactly as it is: same design, colours, proportions and details. Remove everything behind it so the background is fully transparent. Do not add, restyle or crop anything.",
+    aspect: "auto", quality: "medium", transparent: true, refIds: [sourceId],
+  };
+}
 
 export function retryTotal(round?: Round, variants?: number) {
   if (!round) return 1;

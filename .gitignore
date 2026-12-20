@@ -37,6 +37,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+# Cloudflare Workers local output
+.wrangler/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

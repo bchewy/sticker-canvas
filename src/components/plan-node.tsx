@@ -5,20 +5,21 @@ import { Handle, NodeToolbar, Position, useReactFlow, type NodeProps } from "@xy
 import { CornerDownLeft, Sparkles, Trash2 } from "lucide-react";
 import { memo } from "react";
 import { RetryButton } from "./run-summary";
+import { reusePrompt } from "@/lib/actions";
 import { prettyModelId } from "@/lib/models";
-import { useBoard, type ImageNode } from "@/lib/store";
+import type { ImageNode } from "@/lib/store";
 
 function Label({ children }: { children: React.ReactNode }) {
   return <p className="truncate text-[10px] font-medium uppercase leading-[14px] tracking-wide text-violet-300/70">{children}</p>;
 }
 
-function PlanNodeToolbar({ id, brief }: { id: string; brief: string }) {
+function PlanNodeToolbar({ id, brief, refIds }: { id: string; brief: string; refIds?: string[] }) {
   const { deleteElements } = useReactFlow();
   const button = "press flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs text-zinc-300 transition hover:bg-white/10 hover:text-white";
   return (
     <NodeToolbar isVisible position={Position.Top} offset={10}>
       <div className="flex items-center gap-0.5 rounded-xl border border-white/10 bg-zinc-900/95 p-1 shadow-xl backdrop-blur">
-        <button type="button" className={button} title="Put this direction back in the composer" onClick={() => useBoard.getState().setPrompt(brief)}>
+        <button type="button" className={button} title="Put this direction back in the composer" onClick={() => reusePrompt(brief, refIds)}>
           <CornerDownLeft size={14} /> Reuse direction
         </button>
         <button type="button" className={button} title="Delete" aria-label="Delete" onClick={() => void deleteElements({ nodes: [{ id }] })}>
@@ -41,7 +42,7 @@ function PlanNodeView({ id, data, selected }: NodeProps<ImageNode>) {
       <Handle type="target" position={Position.Left} isConnectable={false} />
       <Handle type="source" position={Position.Right} isConnectable={false} />
 
-      {selected && <PlanNodeToolbar id={id} brief={plan.brief} />}
+      {selected && <PlanNodeToolbar id={id} brief={plan.brief} refIds={data.request?.refIds} />}
 
       <div className="tile-body h-full w-full">
         <div

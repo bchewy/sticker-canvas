@@ -1,10 +1,12 @@
 "use client";
 
 import type { ExpandResponse } from "@/app/api/expand/route";
+import { useKeys } from "./api-keys";
 import { getBlob, stageBlob } from "./blobs";
-import { references, requestBody, retryTotal, type Generation } from "./generation";
+import { references, requestBody, retryTotal, transparentRequest, type Generation } from "./generation";
 import { fromBase64, NODE_WIDTH, nodeSize, planSize, prepareImage } from "./image-utils";
 import { boxOf, GAP, layoutRun, settle, type Point } from "./layout";
+import { describePrompt, promptFromRequest } from "./prompt";
 import { recordCharges } from "./ledger";
 import { aspectRatio, isGoogle, type GenerateRequest, type GenerateResponse, type Provider } from "./models";
 import { addUploads, checkRevision, generationBlocked, useBoard, type ImageNode, type NodeRequest, type Round, type Run } from "./store";
@@ -61,7 +63,7 @@ export async function addImageFiles(files: File[], at: Point) {
     stageBlob(blobId, file, prepared.thumb);
     taken.push(box);
     x = box.x + box.w + GAP;
-    nodes.push({ id: newId(), type: "image", position: { x: box.x, y: box.y }, data: { status: "ready", blobId, ...size } });
+    nodes.push({ id: newId(), type: "image", position: { x: box.x, y: box.y }, data: { status: "ready", name: file.name, blobId, ...size } });
   });
 
   if (nodes.length) addUploads(nodes);
@@ -124,7 +126,7 @@ function connect(source: string, target: string, enter?: Entrance) {
   };
 }
 
-function variants(runId: string, request: NodeRequest, count: number, refs: ImageNode[], plan?: ImageNode, enter?: Entrance) {
+function variants(runId: string, request: NodeRequest, count: number, refs: ImageNode[], plan?: ImageNode, enter?: Entrance, name?: string) {
   const ratio = refs.length ? refs[0].data.w / refs[0].data.h : 1;
   const size = nodeSize(aspectRatio(request.aspect, ratio));
   const round = plan?.data.round;
@@ -132,7 +134,7 @@ function variants(runId: string, request: NodeRequest, count: number, refs: Imag
   const nodes = Array.from({ length: count }, (_, index): ImageNode => ({
     id: newId(), type: "image", position: { x: 0, y: 0 }, className: enterClass(enter, plan ? index + 1 : index),
     data: {
-      ...size, runId, runParent: plan?.id, round: next, status: "loading",
+      ...size, runId, name, runParent: plan?.id, round: next, status: "loading",
       // Until expansion succeeds, there is no valid image request to retry.
       request: plan ? undefined : request, stage: plan ? "prompting" : "queued",
     },
@@ -142,13 +144,15 @@ function variants(runId: string, request: NodeRequest, count: number, refs: Imag
   return nodes.map((n) => n.id);
 }
 
-function start(request: NodeRequest, count: number, total: number, center: Point, round?: Round) {
+function start(
+  request: NodeRequest, count: number, total: number, center: Point, { round, name }: { round?: Round; name?: string } = {},
+) {
   if (generationBlocked(useBoard.getState())) return [];
   try {
     const refs = references(request);
     const runId = newId();
-    showRun({ id: runId, label: request.prompt, total });
-    const ids = round ? addPlan(runId, request, round, refs, center) : variants(runId, request, count, refs, undefined, entrance(count));
+    showRun({ id: runId, label: name ?? request.prompt, total });
+    const ids = round ? addPlan(runId, request, round, refs, center) : variants(runId, request, count, refs, undefined, entrance(count), name);
     if (!round) {
       layoutRun(ids[0], ids, { refs, center });
       for (const id of ids) void draw(id);
@@ -163,15 +167,34 @@ function start(request: NodeRequest, count: number, total: number, center: Point
 export function startGeneration(config: Generation, center: Point) {
   const { model, writer, count, rounds, total, refIds, aspect, quality, transparent, error } = config;
   const board = useBoard.getState();
-  const prompt = board.prompt.trim();
-  if (!model || !prompt || error) return [];
+  const { text, missing } = describePrompt(board.prompt, refIds);
+  const prompt = text.trim();
+  if (!model || !prompt || error || missing.length) return [];
   const request = { modelKey: model.key, modelLabel: model.label, prompt, aspect, quality, transparent, refIds };
   const round = writer ? {
     brief: prompt, writer, count, remaining: rounds, level: 1, directions: config.directions, reviewPrompts: config.reviewPrompts,
   } : undefined;
-  const ids = start(request, count, total, center, round);
-  if (ids.length) board.setPrompt("");
+  const ids = start(request, count, total, center, { round });
+  if (ids.length) board.setPrompt([]);
   return ids;
+}
+
+export function reusePrompt(text: string, refIds: string[] = []) {
+  const board = useBoard.getState();
+  const draft = promptFromRequest(text, refIds);
+  // A prompt with numbered images only makes sense with its original inputs.
+  // Deleted inputs remain visibly missing in the editor until replaced.
+  if (draft.some((part) => typeof part !== "string")) {
+    board.setReferences(refIds.filter((id) => find(id)?.data.blobId));
+  }
+  board.setPrompt(draft);
+  document.getElementById("canvas-prompt")?.focus({ preventScroll: true });
+}
+
+export function generateTransparent(id: string) {
+  const source = find(id);
+  if (source?.data.status !== "ready" || !source.data.blobId) return [];
+  return start(transparentRequest(id), 1, 1, source.position, { name: "Transparent" });
 }
 
 export function regenerate(node: ImageNode) {
@@ -252,13 +275,30 @@ async function post<T extends ExpandResponse | GenerateResponse>(
     if (vertex) nextVertexStart = performance.now() + 220;
   };
   for (let attempt = 0; ; attempt++) {
-    const response = await api(path, { method: "POST", signal, headers: { "Content-Type": "application/json" }, body }, beforeSend);
-    const result = (await response.json().catch(() => null)) as T | null;
+    let result: GenerateResponse | ExpandResponse;
+    let status: number | undefined;
+    const { browserKeys } = useKeys.getState();
+    // A retry on a saved tile can run before the model catalog has loaded.
+    // Never send it to the host until we know this is a private installation.
+    if (browserKeys === null) throw new Error("Wait for the models to load and try again.");
+    if (browserKeys) {
+      const { directRequest } = await import("./direct");
+      await beforeSend();
+      const blocked = generationBlocked(useBoard.getState());
+      if (blocked) throw new Error(blocked);
+      const provider = request.modelKey.split(":")[0] as Provider;
+      if (useBoard.getState().settings.providersOff.includes(provider)) throw new Error("Turn the provider on in Settings.");
+      result = await directRequest(provider, !!imageId, body, signal);
+    } else {
+      const response = await api(path, { method: "POST", signal, headers: { "Content-Type": "application/json" }, body }, beforeSend);
+      status = response.status;
+      result = await response.json().catch(() => null);
+      if (!result) throw new Error(`Request failed (${status}).`);
+    }
     signal.throwIfAborted();
-    if (!result) throw new Error(`Request failed (${response.status}).`);
     if (result.ok) return result as Extract<T, { ok: true }>;
 
-    const busy = "busy" in result ? result.busy === true : vertex && response.status === 502 && vertexBusy(result.error);
+    const busy = "busy" in result ? result.busy === true : vertex && status === 502 && vertexBusy(result.error);
     if (!imageId || !busy) throw new Error(result.error);
     if (attempt >= (vertex ? VERTEX_ATTEMPTS : 7)) {
       throw new Error(vertex
@@ -404,7 +444,10 @@ async function draw(id: string) {
     board.patchNode(id, { status: "ready", blobId, note: result.text, startedAt: undefined, ...size });
     const { round, runId } = node.data;
     if (round && runId) {
-      addPlan(runId, { ...request, refIds: [id] }, round, [find(id)!]);
+      // Image 1 advances along this branch. Keep the other inputs in their
+      // numbered slots, without drawing the same incoming edges at every level.
+      const refIds = [id, ...request.refIds.slice(1)];
+      addPlan(runId, { ...request, refIds }, round, [find(id)!]);
     } else if (size.h !== node.data.h) {
       layoutRun(id);
     }

@@ -1,0 +1,205 @@
+/* An image is one selectable character. Its preview and label are local to
+   the editor and the number is the position sent to the image model. */
+.prompt-image {
+  display: inline-block;
+  margin-block: 1px;
+  vertical-align: middle;
+  line-height: 1;
+  border-radius: 8px;
+  cursor: default;
+}
+.prompt-image-body {
+  display: flex;
+  max-width: min(180px, 47vw);
+  height: 26px;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 7px 3px 3px;
+  border-radius: inherit;
+  background: #33363d;
+  box-shadow: inset 0 0 0 1px #dce4f12e;
+  color: #f1f3f9;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.prompt-image-body img {
+  width: 20px;
+  height: 20px;
+  object-fit: cover;
+  border-radius: 5px;
+}
+.prompt-image-body > span, .ref-hint {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.prompt-image-body b {
+  font-weight: 600;
+  font-size: 11px;
+  color: #cdd5e2;
+  border-left: 1px solid #ffffff2b;
+  padding-left: 6px;
+}
+.prompt-image-body[data-missing] {
+  background: #4d2525;
+  color: #ffcece;
+  box-shadow: inset 0 0 0 1px #ff98985e;
+}
+.prompt-image.ProseMirror-selectednode { outline: 2px solid var(--accent-ink); }
+#canvas-prompt .ProseMirror-separator { height: 1px; width: 0; }
+#canvas-prompt .ProseMirror-trailingBreak { line-height: inherit; }
+
+.ref-strip {
+  display: flex;
+  gap: 11px;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  min-width: 0;
+  padding: 6px 7px 4px 5px;
+}
+.ref-chip {
+  position: relative;
+  flex: none;
+  width: 42px;
+  height: 42px;
+}
+.ref-mention, .ref-mention img, .reference-option img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.ref-mention {
+  outline: 1px solid #ffffff30;
+  background: #121214;
+}
+.ref-mention:hover { outline-color: var(--accent-ink); }
+.ref-number, .ref-remove {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  font-weight: 650;
+  font-size: 10px;
+  border-radius: 50%;
+}
+.ref-number {
+  left: 2px;
+  bottom: 2px;
+  width: 16px;
+  height: 16px;
+  background: #fff;
+  color: #151517;
+  box-shadow: 0 1px 3px #0005;
+}
+.ref-remove {
+  top: -6px;
+  right: -7px;
+  width: 24px;
+  height: 24px;
+  color: #fff;
+}
+.ref-remove::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: inherit;
+  background: #131315ed;
+  box-shadow: 0 0 0 1px #ffffff57;
+}
+.ref-remove svg { position: relative; }
+.ref-remove:hover::before { background: #9c3232; }
+.composer-refs > button.ref-add {
+  flex: 0 0 40px;
+  height: 40px;
+  justify-content: center;
+  border: 1px dashed #ffffff4a;
+  background: #ffffff05;
+  color: #d1d1d6;
+}
+.composer-refs > .ref-add:hover,
+.composer-refs > .ref-add[aria-expanded="true"] {
+  color: var(--accent-ink);
+  border-color: #d7e4f3a3;
+  background: #d7e4f314;
+}
+.ref-hint {
+  flex: 1;
+  margin: 0 3px;
+  font-size: 12px;
+  color: #acacb4;
+}
+.composer-refs > button { flex: none; }
+
+.composer-panel.reference-picker {
+  left: 0;
+  width: min(100%, 360px);
+  max-height: min(365px, 100dvh - var(--composer-height, 165px) - 16px);
+  padding: 5px;
+}
+.reference-picker-head, .reference-picker-head button, .reference-empty {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.reference-picker-head { padding: 5px 5px 5px 11px; }
+.reference-picker-head span { font-size: 14px; color: #f7f5f0; font-weight: 550; margin-right: auto; }
+.reference-picker-head small { color: #b5b5be; font-size: 12px; }
+.reference-picker-head button {
+  justify-content: center;
+  min-width: 30px;
+  height: 30px;
+  font-size: 12px;
+  border-radius: 8px;
+  color: #c8c8ce;
+}
+.reference-picker-head button:first-of-type:not(:last-child) { padding-inline: 8px; color: var(--accent-ink); }
+.reference-picker-head button:hover { background: #ffffff0f; }
+.reference-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 7px;
+  gap: 9px;
+  outline: none;
+  scroll-padding: 7px;
+}
+.reference-grid:empty { padding: 0; }
+.reference-option {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  background: #121214;
+  position: relative;
+  outline-offset: 2px;
+}
+.reference-option img { position: absolute; inset: 0; }
+.reference-option[aria-selected="true"] { outline: 2px solid var(--accent-ink); }
+.reference-option:enabled:hover { outline: 2px solid white; }
+.reference-option:disabled { opacity: 0.45; }
+.reference-empty {
+  margin-inline: 4px;
+  padding: 12px 8px;
+  color: #b5b5be;
+  font-size: 12px;
+}
+
+@media (max-width: 660px) {
+  .ref-hint { visibility: hidden; }
+  .ref-chip { width: 41px; height: 41px; }
+  .ref-strip { gap: 12px; }
+  .ref-remove::before { inset: 1.5px; }
+  .composer-refs .ref-hint { margin: 0; }
+  .composer-refs > button { padding-inline: 6px; gap: 2px; }
+  .prompt-image-body { max-width: min(154px, 48vw); }
+}
+@media (max-height: 520px) {
+  #composer .composer-panel.reference-picker {
+    position: absolute;
+    inset: auto 0 calc(100% + 6px);
+    max-height: calc(100dvh - var(--composer-height, 165px) - 6px);
+  }
+}

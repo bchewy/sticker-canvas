@@ -136,7 +136,7 @@ export function glide(before: Positions) {
     // so they sit out the glide and fade back as the tiles land. A hidden
     // toolbar is also out of reach: visibility takes it out of hit-testing.
     for (const animation of chrome) animation.cancel();
-    chrome = [...flow.querySelectorAll(".react-flow__edges, .react-flow__node-toolbar")].map((element) => {
+    chrome = [...flow.querySelectorAll(".react-flow__edges, .lineage-flow, .reference-frames, .react-flow__node-toolbar")].map((element) => {
       const hidden = element.classList.contains("react-flow__node-toolbar") ? { visibility: "hidden" } : {};
       return element.animate(
         [{ opacity: 0, ...hidden }, { opacity: 0, offset: 0.6, easing: EASE_OUT, ...hidden }, { opacity: 1 }],

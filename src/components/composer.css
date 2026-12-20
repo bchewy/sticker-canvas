@@ -1,0 +1,305 @@
+/* The measured dock is also the camera's bottom inset. Floating panels never
+   contribute to it, even while a long prompt or a reference strip is present. */
+#composer {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 15;
+  padding: 12px 16px max(22px, env(safe-area-inset-bottom));
+  pointer-events: none;
+  font-size: 13px;
+}
+
+.composer-shell {
+  position: relative;
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "refs refs refs" "prompt prompt prompt" "actions cost send" "messages messages messages";
+  margin-inline: auto;
+  width: min(100%, 640px);
+  padding: 10px;
+  pointer-events: auto;
+  background: linear-gradient(165deg, #202125, #17181b 55%);
+  border: 1px solid rgb(255 255 255 / 0.15);
+  border-radius: 23px;
+  box-shadow: 0 16px 60px #0006, 0 3px 10px #0004, inset 0 1px #ffffff0a;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.composer-shell:has(#canvas-prompt:focus) {
+  border-color: rgb(205 215 231 / 0.42);
+  box-shadow: 0 16px 60px #0006, 0 0 0 3px #d8e4f40c;
+}
+
+#composer:has(.composer-panel) { z-index: 25; }
+
+#composer :is(button, select, input[type="checkbox"]) { cursor: pointer; }
+#composer button:is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; }
+#composer :is(button, select, input[type="checkbox"]):focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+
+#canvas-prompt {
+  grid-area: prompt;
+  min-width: 0;
+  overflow-y: auto;
+  display: block;
+  width: calc(100% - 18px);
+  margin: 5px 9px 13px;
+  min-height: 23px;
+  max-height: min(160px, 22dvh);
+  cursor: text;
+  outline: none;
+  font-size: 15px;
+  line-height: 23px;
+  color: #f8f7f2;
+  background: none;
+  overscroll-behavior: contain;
+}
+
+#canvas-prompt[data-placeholder]::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  inset: 0 0 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  color: #a5a5ad;
+}
+
+.composer-actions,
+.composer-refs,
+.composer-trigger,
+.composer-attach,
+.composer-send,
+.composer-refs > button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.composer-actions { grid-area: actions; min-width: 0; white-space: nowrap; margin-right: 6px; }
+.composer-models { min-width: 0; }
+.composer-options { margin-right: auto; }
+.composer-trigger,
+.composer-attach,
+.composer-send {
+  justify-content: center;
+  height: 34px;
+  font-size: 12.5px;
+  font-weight: 500;
+  border-radius: 999px;
+  color: #dedee3;
+}
+.composer-trigger {
+  max-width: 100%;
+  padding-inline: 11px 9px;
+  background: #ffffff0b;
+  box-shadow: inset 0 0 0 1px #ffffff0d;
+}
+.composer-attach {
+  flex-shrink: 0;
+  width: 34px;
+  background: #ffffff0b;
+  box-shadow: inset 0 0 0 1px #ffffff12;
+}
+.composer-trigger:is(:hover, [aria-expanded="true"]),
+.composer-attach:hover,
+.composer-refs > button:hover {
+  background-color: #ffffff16;
+  color: white;
+}
+.model-provider, .composer-chevron { color: #aaaab1; }
+.model-provider { font-size: 11px; }
+.composer-trigger[aria-expanded="true"] .composer-chevron { transform: rotate(180deg); }
+.composer-cost {
+  grid-area: cost;
+  padding-inline: 3px 10px;
+  white-space: nowrap;
+  color: #b1b1b9;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.composer-send {
+  grid-area: send;
+  white-space: nowrap;
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 12px 0 16px;
+  background: var(--accent-ink);
+  color: #111318;
+  font-size: 13px;
+  font-weight: 600;
+}
+.composer-send.connect-key { padding-inline: 13px; gap: 7px; }
+.composer-send:disabled { background: #414145; color: #b5b5bc; }
+.composer-send:enabled:hover { background: #fff; }
+.composer-send[data-confirm] { background: #ffb576; }
+
+.composer-refs { grid-area: refs; margin: -2px 0 6px; }
+.composer-refs > button {
+  height: 32px;
+  padding-inline: 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  color: #c8c8ce;
+}
+.composer-refs > button[aria-pressed="true"] { color: var(--accent-ink); background: #dce6f117; }
+.composer-messages {
+  grid-area: messages;
+  max-height: 20dvh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  color: #ffda96;
+  font-size: 12px;
+}
+.composer-messages > p { margin: 8px 8px 2px; }
+
+.composer-panel {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 348px);
+  max-height: min(520px, 100dvh - var(--composer-height, 140px) - 12px);
+  background: #202023;
+  border: 1px solid #ffffff21;
+  border-radius: 18px;
+  color: #e7e7eb;
+  box-shadow: 0 18px 60px #0008, 0 2px 8px #0004;
+  overflow: hidden;
+  white-space: normal;
+  outline: none;
+}
+.composer-models .composer-panel { left: 0; max-height: min(400px, 100dvh - var(--composer-height, 140px) - 12px); }
+.composer-options .composer-panel { right: 8%; transform-origin: bottom center; }
+.composer-panel input[type="search"] { outline: none; }
+.model-search:has(input:focus) { border-color: #cbd8ed80; }
+.options-body {
+  display: grid;
+  gap: 10px;
+  padding: 12px 16px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.option-row, .option-direction, .count-stepper, .option-tabs, .option-tabs button {
+  display: flex;
+  align-items: center;
+}
+.option-row { justify-content: space-between; gap: 8px; min-height: 28px; }
+.option-help { color: #b1b1b9; font-size: 12px; line-height: 1.45; }
+.option-tabs, .count-stepper, .option-row select, .option-direction {
+  border-radius: 10px;
+  background: #141416;
+  box-shadow: inset 0 0 0 1px #ffffff0c;
+}
+.option-tabs { padding: 3px; gap: 2px; }
+.option-tabs button {
+  flex: 1;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px;
+  color: #b1b1b9;
+  font-size: 12px;
+  border-radius: 8px;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+.option-tabs button[aria-pressed="true"] {
+  background: #38383c;
+  color: white;
+  box-shadow: inset 0 1px #ffffff0c, 0 2px 4px #0002;
+}
+.option-tabs button[aria-pressed="true"] svg { color: var(--accent-ink); }
+.options-body button:is(:disabled, [aria-disabled="true"]) { opacity: 0.38; transform: none; }
+.count-stepper { gap: 2px; }
+.count-stepper span { width: 24px; text-align: center; }
+.count-stepper button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 32px;
+  border-radius: 9px;
+}
+.count-stepper button[aria-disabled="false"]:hover,
+.option-tabs button[aria-pressed="false"]:enabled:hover { background-color: #ffffff0f; color: white; }
+.option-row select {
+  appearance: none;
+  width: 96px;
+  padding: 7px 24px 7px 12px;
+  font-size: 12px;
+}
+.option-row input[type="checkbox"] {
+  appearance: none;
+  width: 34px;
+  height: 20px;
+  padding: 3px;
+  border-radius: 999px;
+  background: #515157;
+  transition: background-color 150ms ease;
+}
+.option-row input[type="checkbox"]::before {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  background-color: #eee;
+  border-radius: 50%;
+}
+.option-row input:checked { background-color: var(--accent-ink); }
+.option-row input:checked::before { background-color: #17191d; transform: translateX(14px); }
+.option-direction {
+  gap: 10px;
+  padding: 9px 10px;
+  font-size: 12px;
+  color: #d7dbe3;
+}
+.option-direction input { flex: 1; min-width: 0; color: white; outline: none; }
+.option-direction:focus-within { outline: 1px solid var(--accent-ink); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .composer-send svg, .composer-chevron, .option-row input::before {
+    transition: transform var(--dur-press) var(--ease-out);
+  }
+  .composer-send:enabled:hover svg { transform: translateY(-2px); }
+  .option-direction { animation: empty-support var(--dur-pop) var(--ease-out); }
+}
+
+@media (max-width: 660px) {
+  #composer { padding: 10px 10px max(12px, env(safe-area-inset-bottom)); }
+  .composer-shell:has(.composer-cost) {
+    grid-template-areas: "refs refs refs" "prompt cost cost" "actions actions send" "messages messages messages";
+  }
+  .composer-options .composer-panel { right: 0; }
+  .model-provider, .option-unit, .composer-send:not([data-confirm], [data-review], .connect-key) span { display: none; }
+  .composer-send:not([data-confirm], [data-review], .connect-key) { width: 36px; padding: 0; }
+  .composer-send.connect-key { padding-inline: 10px; font-size: 12px; gap: 5px; }
+  .composer-send:is([data-confirm], [data-review]) { padding: 0 10px; font-size: 12px; }
+  .composer-send:is([data-confirm], [data-review]) svg { display: none; }
+  #canvas-prompt, .composer-panel input[type="search"], .option-direction input { font-size: 16px; }
+  .composer-cost { margin: 8px 7px 13px 0; align-self: start; justify-self: end; font-size: 11px; padding: 0; }
+}
+
+@media (max-width: 480px) {
+  .composer-actions { gap: 5px; }
+  .option-name, .composer-options .composer-chevron { display: none; }
+  .composer-trigger { padding-inline: 9px; gap: 5px; }
+  .composer-models .composer-trigger { width: 100%; }
+  .option-tabs button { padding-inline: 5px; }
+  .options-body { padding-inline: 12px; }
+}
+@media (max-width: 370px) {
+  .composer-shell:has(.connect-key) .composer-models .truncate { display: none; }
+}
+@media (max-height: 520px) {
+  #composer .composer-panel {
+    position: fixed;
+    inset: auto 0 10px;
+    margin: auto;
+    width: min(360px, 100vw - 20px);
+    max-height: calc(100dvh - 20px);
+  }
+}

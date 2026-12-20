@@ -17,6 +17,13 @@ const pendingThumbs = new Map<string, Blob>();
 // Drops, pastes and attachments can finish decoding out of order.
 const canvasFiles = new WeakSet<Blob>();
 const attachments = new Set<string>();
+const arrivals = new Set<string>();
+
+// Exactly one canvas image load can celebrate a new upload, paste or result.
+// Reloads, undo/redo and thumbnail upgrades never stage a new arrival.
+export function takeArrival(id: string) {
+  return arrivals.delete(id);
+}
 
 // Generation counter per blobId invalidates stale async reads or backfills across delete/undo/redo.
 const generations = new Map<string, number>();
@@ -173,7 +180,8 @@ function drainBackfillQueue() {
   }
 }
 
-export function stageBlob(id: string, blob: Blob, thumb?: Blob) {
+export function stageBlob(id: string, blob: Blob, thumb?: Blob, source: "new" | "history" = "new") {
+  if (source === "new") arrivals.add(id);
   const gen = nextGen(id);
   revokeThumb(id);
   revokeFallback(id);
@@ -183,7 +191,8 @@ export function stageBlob(id: string, blob: Blob, thumb?: Blob) {
   backfillQueued.delete(id);
 
   pending.set(id, blob);
-  if (!canvasFiles.has(blob)) attachments.add(id);
+  // Only this drop came from the board. The same file can be attached again.
+  if (!canvasFiles.delete(blob)) attachments.add(id);
   else attachments.delete(id);
 
   if (thumb) {
@@ -230,6 +239,7 @@ export async function getBlob(id: string): Promise<Blob | undefined> {
 }
 
 export function releaseBlob(id: string) {
+  arrivals.delete(id);
   nextGen(id);
   revokeFullImmediate(id);
   fullRefCounts.delete(id);
@@ -245,7 +255,8 @@ export function releaseBlob(id: string) {
   for (const listener of releaseListeners) listener(id);
 }
 
-export async function prepareForDelete(id: string) {
+/** Keep the original and thumbnail usable after their source tile is deleted. */
+export async function snapshotMedia(id: string) {
   let blob = await getBlob(id);
   if (!blob) return;
   if (blob instanceof File) {
@@ -412,7 +423,7 @@ function resolveThumbUrl(id: string): Promise<string | undefined> {
 
 /** Full-resolution original object URL, ref-counted and revoked when no longer displayed. */
 export function useBlobUrl(id: string | undefined): string | null | undefined {
-  const [loaded, setLoaded] = useState<{ id: string; url: string | null }>();
+  const [read, setRead] = useState<{ id: string; missing: boolean }>();
 
   useEffect(() => {
     if (!id) return;
@@ -422,7 +433,7 @@ export function useBlobUrl(id: string | undefined): string | null | undefined {
       resolveFullUrl(id)
         .catch(() => undefined)
         .then((url) => {
-          if (live) setLoaded({ id, url: url ?? null });
+          if (live) setRead({ id, missing: !url });
         });
     }
     return () => {
@@ -432,7 +443,9 @@ export function useBlobUrl(id: string | undefined): string | null | undefined {
   }, [id]);
 
   if (!id) return undefined;
-  return fullUrls.get(id) ?? (loaded?.id === id ? loaded.url : undefined);
+  // The tile can stay mounted after zooming out releases its URL. Only
+  // return a live URL on re-entry, keeping the thumbnail until it is ready.
+  return fullUrls.get(id) ?? (read?.id === id && read.missing ? null : undefined);
 }
 
 /** Small 2x-retina thumbnail object URL for canvas tiles, chips and plan thumbnails. */

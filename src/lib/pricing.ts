@@ -1,4 +1,3 @@
-import "server-only";
 import type { GenerateContentResponseUsageMetadata } from "@google/genai";
 import type { ImagesResponse } from "openai/resources/images";
 import type { ResponseUsage } from "openai/resources/responses/responses";

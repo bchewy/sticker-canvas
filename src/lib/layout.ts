@@ -1,14 +1,13 @@
 "use client";
 
+import { arrangeBoard, GAP, join, LINEAGE_GAP, referenceRight, resultGrid, ROW_GAP, tile, type Block, type Point, type Size } from "./arrange";
+import { boardFrame } from "./board-frame";
 import { planSize } from "./image-utils";
+import { MAX_REFS } from "./models";
 import { useBoard, type ImageNode, type Round } from "./store";
 
-export const GAP = 24;
-const LINEAGE_GAP = 96;
-export type Point = { x: number; y: number };
-type Size = { w: number; h: number };
+export { GAP, type Point } from "./arrange";
 type Box = Point & Size;
-type Block = Size & { positions: Map<string, Point> };
 
 export const boxOf = (node: ImageNode): Box => ({ ...node.position, w: node.data.w, h: node.data.h });
 
@@ -36,33 +35,6 @@ export function settle(box: Box, taken: Box[], axis: "x" | "y" = "y"): Box {
   return placed;
 }
 
-function tile({ id, data }: ImageNode): Block {
-  return { w: data.w, h: data.h, positions: new Map([[id, { x: 0, y: 0 }]]) };
-}
-
-// Treat each subtree as one rectangle. A horizontal join aligns centres, so
-// the tallest plan, parent or variant determines the height of its band.
-function join(parts: Block[], axis: "row" | "column", gap = GAP): Block {
-  const row = axis === "row";
-  const w = row ? parts.reduce((x, p) => x + p.w + gap, -gap) : Math.max(...parts.map((p) => p.w));
-  const h = row ? Math.max(...parts.map((p) => p.h)) : parts.reduce((y, p) => y + p.h + gap, -gap);
-  const positions = new Map<string, Point>();
-  let offset = 0;
-  for (const part of parts) {
-    const x = row ? offset : 0;
-    const y = row ? (h - part.h) / 2 : offset;
-    for (const [id, point] of part.positions) positions.set(id, { x: x + point.x, y: y + point.y });
-    offset += (row ? part.w : part.h) + gap;
-  }
-  return { w, h, positions };
-}
-
-function grid(parts: Block[], limit: number, axis: "row" | "column") {
-  const lines = [];
-  for (let i = 0; i < parts.length; i += limit) lines.push(join(parts.slice(i, i + limit), axis));
-  return join(lines, axis === "row" ? "column" : "row");
-}
-
 function reserve(round: Round, image: Size): Block {
   const { count, remaining } = round;
   const leaf = remaining === 1;
@@ -71,7 +43,7 @@ function reserve(round: Round, image: Size): Block {
   const band = Math.max(image.h, child.h);
   return {
     w: plan.w + LINEAGE_GAP + (leaf ? count * (image.w + GAP) - GAP : image.w + LINEAGE_GAP + child.w),
-    h: Math.max(plan.h, leaf ? band : count * (band + GAP) - GAP),
+    h: Math.max(plan.h, leaf ? band : count * (band + ROW_GAP) - ROW_GAP),
     positions: new Map(),
   };
 }
@@ -90,15 +62,15 @@ function move(nodes: ImageNode[], block: Block, origin: Point, tidy = false) {
 
 // Keep dragged tiles anchored. Make space down the column, in order, so
 // growing one tile can displace several siblings without swapping them.
-function makeRoom(nodes: ImageNode[], grown: ImageNode, added: string[]) {
+function makeRoom(nodes: ImageNode[], grown: ImageNode, added: string[], uploads: ImageNode[]) {
   const bounds = boxOf(grown);
-  if (!nodes.some((n) => n !== grown && !added.includes(n.id) && overlaps(bounds, boxOf(n)))) return nodes;
+  if (![...nodes, ...uploads].some((n) => n !== grown && !added.includes(n.id) && overlaps(bounds, boxOf(n)))) return nodes;
   const below = nodes.filter((n) => n.data.runId === grown.data.runId && !added.includes(n.id) &&
     n.id !== grown.id && !n.dragging && !n.data.manuallyPlaced && n.position.y >= grown.position.y);
   const moving = below.sort((a, b) => a.position.y - b.position.y);
   if (!grown.dragging && !grown.data.manuallyPlaced) moving.unshift(grown);
   const movable = new Set(moving);
-  const taken = nodes.filter((n) => !movable.has(n) && !added.includes(n.id)).map(boxOf);
+  const taken = [...nodes, ...uploads].filter((n) => !movable.has(n) && !added.includes(n.id)).map(boxOf);
   const positions = new Map<string, Point>();
   for (const node of moving) {
     const original = boxOf(node);
@@ -109,27 +81,52 @@ function makeRoom(nodes: ImageNode[], grown: ImageNode, added: string[]) {
   return nodes.map((n) => positions.has(n.id) ? { ...n, position: positions.get(n.id)! } : n);
 }
 
+// Grow an already arranged family into the nearest free space. Trying the
+// right edge of each existing column keeps late rounds from forming a strip.
+function placeBranch(box: Box, family: ImageNode[], taken: Box[], view: Size) {
+  if (!taken.some((other) => overlaps(box, other, GAP / 2))) return box;
+  const left = Math.min(...family.map((n) => n.position.x));
+  const top = Math.min(...family.map((n) => n.position.y));
+  const right = Math.max(...family.map((n) => n.position.x + n.data.w));
+  const bottom = Math.max(...family.map((n) => n.position.y + n.data.h));
+  const candidates = [settle(box, taken, "x"), settle(box, taken)];
+  const columns = new Set(family.map((n) => n.position.x + n.data.w + GAP));
+  for (const x of columns) {
+    if (x > box.x) candidates.push(settle({ ...box, x }, taken));
+  }
+  const score = (b: Box) => {
+    const w = Math.max(right, b.x + b.w) - Math.min(left, b.x);
+    const h = Math.max(bottom, b.y + b.h) - Math.min(top, b.y);
+    const travel = Math.hypot((b.x - box.x) / view.w, (b.y - box.y) / view.h);
+    return Math.max(w / view.w, h / view.h) + travel * 0.06;
+  };
+  return candidates.reduce((best, next) => score(next) < score(best) ? next : best);
+}
+
 /** Lay out only this run, in insertion order within each family. */
 export function layoutRun(id: string, added: string[] = [], initial?: { refs: ImageNode[]; center: Point }) {
-  const { nodes } = useBoard.getState();
+  const { nodes, uploads } = useBoard.getState();
   const runId = nodes.find((n) => n.id === id)?.data.runId;
   if (!runId) return;
   const family = nodes.filter((n) => n.data.runId === runId);
+  const { view } = boardFrame();
   // Once the user arranges a run, grow new branches around their work.
   if (family.some((n) => n.dragging || n.data.manuallyPlaced || n.data.tidied)) {
     const plan = family.find((n) => n.id === id)!;
-    const parentId = added.includes(id) ? plan.data.runParent : id;
-    const arranged = makeRoom(nodes, family.find((n) => n.id === parentId)!, added);
+    const addingPlan = added.includes(id);
+    const anchor = addingPlan ? family.find((n) => n.id === plan.data.runParent) : plan;
+    const arranged = anchor ? makeRoom(nodes, anchor, added, uploads) : nodes;
     if (!added.length) return useBoard.setState({ nodes: arranged });
-    const parent = arranged.find((n) => n.id === parentId)!;
+    const parent = arranged.find((n) => n.id === anchor?.id);
     const variants = family.filter((n) => n.id !== id && added.includes(n.id)).map(tile);
-    const row = plan.data.round?.remaining === 1 && plan.data.round.level > 1;
-    const group = join(variants, row ? "row" : "column");
-    const block = parentId === id ? group : join([tile(plan), group], "row", LINEAGE_GAP);
-    const x = parent.position.x + parent.data.w + LINEAGE_GAP;
-    const y = parent.position.y + (parent.data.h - block.h) / 2;
-    const taken = arranged.filter((n) => !block.positions.has(n.id)).map(boxOf);
-    const origin = settle({ x, y, w: block.w, h: block.h }, taken, parentId === id ? "y" : "x");
+    if (!variants.length) return;
+    const group = resultGrid(variants, view, plan.data.w + LINEAGE_GAP);
+    const block = addingPlan ? join([tile(plan), group], "row", LINEAGE_GAP) : group;
+    const x = parent ? parent.position.x + parent.data.w + LINEAGE_GAP : plan.position.x;
+    const y = parent ? parent.position.y + (parent.data.h - block.h) / 2 : plan.position.y;
+    const fixed = arranged.filter((n) => !block.positions.has(n.id));
+    const taken = [...fixed, ...uploads].map(boxOf);
+    const origin = placeBranch({ x, y, w: block.w, h: block.h }, fixed.filter((n) => n.data.runId === runId), taken, view);
     useBoard.setState({ nodes: move(arranged, block, origin) });
     return;
   }
@@ -148,8 +145,8 @@ export function layoutRun(id: string, added: string[] = [], initial?: { refs: Im
     }
     const parts = kids.map(branch);
     const group = plan && round?.remaining === 1
-      ? round.level === 1 ? grid(parts, 4, "column") : join(parts, "row")
-      : join(parts, "column");
+      ? round.level === 1 ? resultGrid(parts, view, self.w + LINEAGE_GAP) : join(parts, "row", GAP, true)
+      : join(parts, "column", ROW_GAP);
     return join([self, group], "row", LINEAGE_GAP);
   };
 
@@ -158,17 +155,17 @@ export function layoutRun(id: string, added: string[] = [], initial?: { refs: Im
   let root = byId.get(id)!;
   while (root.data.runParent && byId.has(root.data.runParent)) root = byId.get(root.data.runParent)!;
   const plain = !root.data.plan && !root.data.runParent && !root.data.round;
-  const block = plain ? join(family.map(tile), root.data.request?.refIds.length ? "column" : "row") : branch(root);
+  const block = plain ? resultGrid(family.map(tile), view, root.data.request?.refIds.length ? root.data.w + LINEAGE_GAP : 0) : branch(root);
   const first = plain ? family[0] : root;
   let x = first.position.x;
   let y = first.position.y + first.data.h / 2 - block.h / 2;
   if (plain) y = Math.min(...family.map((n) => n.position.y));
   if (initial) {
     const { refs, center } = initial;
-    x = refs.length ? Math.max(...refs.map((n) => n.position.x + n.data.w)) + LINEAGE_GAP : center.x - block.w / 2;
+    x = refs.length ? referenceRight(nodes, refs) + LINEAGE_GAP : center.x - block.w / 2;
     y = (refs.length ? refs.reduce((sum, n) => sum + n.position.y + n.data.h / 2, 0) / refs.length : center.y) - block.h / 2;
   }
-  const taken = nodes.filter((n) => !block.positions.has(n.id)).map(boxOf);
+  const taken = [...nodes, ...uploads].filter((n) => !block.positions.has(n.id)).map(boxOf);
   // Keep a plan aligned with its reference even if a taller result makes
   // the tree outgrow the space between two earlier pieces of work.
   const beside = root.data.plan && root.data.request?.refIds.length;
@@ -176,34 +173,16 @@ export function layoutRun(id: string, added: string[] = [], initial?: { refs: Im
   useBoard.setState({ nodes: move(nodes, block, origin) });
 }
 
-/** Tidy uses the same centred bands, with the first reference as parent. */
-export function tidyBoard() {
-  const { nodes, edges } = useBoard.getState();
+export function tidyBoard(view: Size) {
+  const { nodes, edges, uploads, refIds } = useBoard.getState();
   const previous = placements(nodes);
   if (!nodes.length) return previous;
-
-  const byId = new Map(nodes.map((n) => [n.id, n]));
-  const children = new Map<string, ImageNode[]>();
-  const attached = new Set<string>();
-  for (const { source, target } of edges) {
-    const child = byId.get(target);
-    if (!child || !byId.has(source) || attached.has(target)) continue;
-    attached.add(target);
-    children.set(source, [...(children.get(source) ?? []), child]);
-  }
-  const byPosition = (a: ImageNode, b: ImageNode) => a.position.y - b.position.y || a.position.x - b.position.x;
-  const branch = (node: ImageNode): Block => {
-    const kids = children.get(node.id);
-    if (!kids) return tile(node);
-    const parts = kids.sort(byPosition).map(branch);
-    const group = kids.every((k) => !children.has(k.id)) ? grid(parts, 8, "row") : join(parts, "column");
-    return join([tile(node), group], "row", LINEAGE_GAP);
-  };
-  const roots = nodes.filter((n) => !attached.has(n.id)).sort(byPosition);
-  const loose = roots.filter((n) => !children.has(n.id));
-  const trees = roots.filter((n) => children.has(n.id)).map(branch);
-  if (loose.length) trees.unshift(grid(loose.map(tile), 8, "row"));
-  const origin = { x: Math.min(...nodes.map((n) => n.position.x)), y: Math.min(...nodes.map((n) => n.position.y)) };
-  useBoard.setState({ nodes: move(nodes, join(trees, "column", GAP * 2), origin, true) });
+  const block = arrangeBoard(nodes, edges, view, refIds.length <= MAX_REFS ? refIds : undefined);
+  const origin = settle({
+    x: Math.min(...nodes.map((n) => n.position.x)), y: Math.min(...nodes.map((n) => n.position.y)),
+    w: block.w, h: block.h,
+  }, uploads.map(boxOf));
+  const arranged = move(nodes, block, origin, true);
+  if (arranged.some((n, i) => n !== nodes[i])) useBoard.setState({ nodes: arranged });
   return previous;
 }
